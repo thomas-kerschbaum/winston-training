@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <title>Winston Training</title>
+  <meta name="theme-color" content="#6B4D39" />
+  <meta name="description" content="Track Winston's puppy training." />
+
+  <!-- iOS home-screen app support -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Winston" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- Confetti / celebration layer -->
+  <div id="celebrate" class="celebrate hidden" aria-hidden="true">
+    <canvas id="confetti"></canvas>
+    <div class="celebrate-card">
+      <div class="celebrate-emoji">🎉</div>
+      <div class="celebrate-title" id="celebrateTitle">Level up!</div>
+      <div class="celebrate-sub" id="celebrateSub"></div>
+      <button class="btn btn-primary" id="celebrateClose">Keep going</button>
+    </div>
+  </div>
+
+  <!-- Cloud sync (optional). If firebase-config.js is left unconfigured, the
+       app runs fully local. These load from Google's CDN; if offline on first
+       load they simply fail and the app stays local until next online launch. -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

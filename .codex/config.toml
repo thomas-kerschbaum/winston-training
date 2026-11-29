@@ -1,0 +1,25 @@
+# Project-scoped Codex defaults for a Bosun adopter.
+# AGENTS.md remains canonical.
+#
+# This file carries ONE thing on purpose: the doc-safety cap. It is a ceiling, not a
+# mechanism, so it ships freely (template/README.md, "What ships / what waits").
+#
+# Deliberately ABSENT -- do not add them back by copying a working machine's profile:
+#   approval_policy / approvals_reviewer / default_permissions  -- permission POSTURE
+#   [features] hooks                                            -- hook wiring
+# Both wait on Gate 7 (clean-adopter package, permission and hook-trust), which has not
+# passed; specs/shared-templating-proposal.md is explicit that the profile must then be
+# authored fresh and "never by copying this machine's profile".
+#
+# They are also not Bosun's to choose. Under RUL-0009 Bosun may OFFER a profile and
+# declare, observe, reconcile and attribute the controls in force -- never select them.
+# A value shipped in a scaffold is selected, because nothing in the artifact asks the
+# adopter anything. That holds for a permissive posture exactly as it holds for a
+# restrictive one; ":danger-full-access" shipped here until bosun 295.
+#
+# The offered Codex profile lives in playbook/permissions-floor-codex.md, correctly
+# framed there as Bosun-home's own posture for an adopter to consider.
+
+# Stops a growing AGENTS.md chain from being SILENTLY truncated under Codex's 32 KiB
+# default -- the tail, where close-out lives, is cut first, with no error.
+project_doc_max_bytes = 65536

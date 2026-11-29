@@ -1,0 +1,9 @@
+{
+  "schema": "bosun-progress/v1",
+  "enabled": false,
+  "transport": "github",
+  "repository": "OWNER/STATUS_REPOSITORY",
+  "branch": "bosun-progress",
+  "baseBranch": "main",
+  "authorization": "Replace with the operator's standing grant for this exact destination, audience and session-log content; enable only after that grant."
+}

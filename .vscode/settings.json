@@ -1,0 +1,48 @@
+{
+    "editor.minimap.enabled": false,
+    "zenMode.centerLayout": false,
+    "zenMode.fullScreen": false,
+    "zenMode.hideActivityBar": true,
+    "zenMode.hideLineNumbers": false,
+    "zenMode.hideStatusBar": false,
+    "diffEditor.renderSideBySide": true,
+    "terminal.integrated.profiles.windows": {
+        "Bosun Operator": {
+            "source": "PowerShell",
+            "icon": "person",
+            "color": "terminal.ansiBlue"
+        },
+        "Agent Monitor": {
+            "source": "PowerShell",
+            "icon": "robot",
+            "color": "terminal.ansiYellow"
+        }
+    },
+    "terminal.integrated.profiles.osx": {
+        "Bosun Operator": {
+            "path": "zsh",
+            "icon": "person",
+            "color": "terminal.ansiBlue"
+        },
+        "Agent Monitor": {
+            "path": "zsh",
+            "icon": "robot",
+            "color": "terminal.ansiYellow"
+        }
+    },
+    "terminal.integrated.profiles.linux": {
+        "Bosun Operator": {
+            "path": "bash",
+            "icon": "person",
+            "color": "terminal.ansiBlue"
+        },
+        "Agent Monitor": {
+            "path": "bash",
+            "icon": "robot",
+            "color": "terminal.ansiYellow"
+        }
+    },
+    "workbench.editorAssociations": {
+        "*.md": "vscode.markdown.preview.editor"
+    }
+}

@@ -1,0 +1,98 @@
+name: Inbox proposal
+description: Send one propose-only cross-project item to the project's maestro for triage.
+title: "[INBOX] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This Issue is a propose-only inbox item. It does not authorize repository edits or commit anything to `main`.
+        Keep the `[INBOX]` title prefix: it is the canonical queue signal. A receiver may add an `inbox` label after creation.
+        Do not include secrets or private machine/person data. Use this remote route OR a local `inbox/*.md` drop, never both.
+  - type: input
+    id: sender
+    attributes:
+      label: Sender project
+      description: Project or corpus sending this item.
+      placeholder: "Example: Related Project"
+    validations:
+      required: true
+  - type: input
+    id: session
+    attributes:
+      label: Sender session
+      description: Sender's serialized session identifier.
+      placeholder: "Example: Related Project 12"
+    validations:
+      required: true
+  - type: input
+    id: receiver
+    attributes:
+      label: Receiver project
+      description: Exact receiver project name used in the canonical marker.
+      placeholder: "Example: This Project"
+    validations:
+      required: true
+  - type: input
+    id: sent
+    attributes:
+      label: Obtained send timestamp
+      description: Obtain at send time; full ISO 8601 with timezone offset, never a bare or composed date.
+      placeholder: "2026-07-31T05:36:29-04:00"
+    validations:
+      required: true
+  - type: dropdown
+    id: item-type
+    attributes:
+      label: Item type
+      options:
+        - Spec-extension proposal
+        - Draft research report
+        - Carry-in
+        - Finding
+        - Question
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: requested-triage
+    attributes:
+      label: Requested triage
+      description: State the ruling, indexing, verification, or consideration requested from the receiver.
+    validations:
+      required: true
+  - type: textarea
+    id: canonical-marker
+    attributes:
+      label: Canonical Bosun inbox marker
+      description: Copy the sender, session, receiver, type, and obtained sent value above into this exact one-line marker.
+      placeholder: "BOSUN-INBOX-ITEM v1 | sender=<SENDER> | session=<SESSION> | receiver=<RECEIVER> | type=<TYPE> | sent=<ISO8601-WITH-OFFSET>"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal, finding, or question
+      description: Put the complete substantive item here. Attach a file only when exact artifact fidelity matters.
+    validations:
+      required: true
+  - type: upload
+    id: attachments
+    attributes:
+      label: Supporting artifacts (optional)
+      description: Attach a PDF, document, image, video, archive, or supported text/data file when exact artifact fidelity matters.
+    validations:
+      required: false
+  - type: textarea
+    id: provenance
+    attributes:
+      label: Provenance and actor · principal · basis
+      description: Name author/method/model/date and state sender = actor, receiver maestro = principal, this item plus dialogue = basis.
+    validations:
+      required: true
+  - type: checkboxes
+    id: authority
+    attributes:
+      label: Authority boundary
+      options:
+        - label: I confirm the sender is read-only on every existing receiver file and this Issue is the only receiver-side mutation.
+          required: true

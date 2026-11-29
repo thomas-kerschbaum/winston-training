@@ -1,0 +1,28 @@
+#!/bin/sh
+
+# Adopter guards go HERE, above the audit block: every path below ends in `exit`, so a line appended
+# after it never runs. Write each guard to fail closed and fall through on success
+# (`node scripts/my-guard.mjs || exit 1`); never `exit 0` early, which would skip the audit while a
+# mandate is active. new-project.mjs never overwrites an existing hook; a hand re-copy of this
+# template would drop your lines (Bosun home playbook/large-files.md).
+
+# BOSUN-JOINT-WRITE-AUDIT v1 — inert for ordinary work. An approved joint-write acquisition
+# temporarily binds bosun.jointWriteAudit to the current package's machine-local audit carrier.
+bosun_jw_audit="$(git config --local --get bosun.jointWriteAudit 2>/dev/null)"
+bosun_jw_state="$(git config --local --get bosun.jointWriteStateRoot 2>/dev/null)"
+if [ -z "$bosun_jw_audit" ]; then
+  exit 0
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  printf '[joint-write-audit] node is unavailable while a mandate is active; commit blocked.\n' >&2
+  exit 1
+fi
+
+BOSUN_JOINT_WRITE_STATE="$bosun_jw_state" node "$bosun_jw_audit" </dev/null
+bosun_jw_status=$?
+if [ "$bosun_jw_status" -ne 0 ]; then
+  printf '[joint-write-audit] commit blocked; recover the active mandate before bypassing any hook.\n' >&2
+  exit 1
+fi
+exit 0

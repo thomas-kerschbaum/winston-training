@@ -1,0 +1,25 @@
+# Bosun offered Git workflow profile for Codex adopters (bosun 340, ADR 0037).
+# BOSUN-GIT-WORKFLOW-RULES v3 — an OFFERED profile, not a security control. It refuses history-rewriting
+# and remote-deleting Git so close-out reconciles through `mp`; ordinary in-repo relocation is allowed.
+# Keep it, edit it, or delete this file: the choice is yours, and your security system owns any real limit.
+
+prefix_rule(
+    pattern = ["git", "push", "--force"],
+    decision = "forbidden",
+    justification = "Offered Bosun workflow profile: close-out reconciles by an ordinary push after `mp`, not a force-push. Ask the operator to run it by hand.",
+    match = ["git push --force origin main"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", "--force-with-lease"],
+    decision = "forbidden",
+    justification = "Offered Bosun workflow profile: close-out reconciles by an ordinary push after `mp`, not a force-push. Ask the operator to run it by hand.",
+    match = ["git push --force-with-lease origin main"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", "--delete"],
+    decision = "forbidden",
+    justification = "Offered Bosun workflow profile: remote-branch deletion is outside the close-out workflow. Ask the operator to run it by hand.",
+    match = ["git push --delete origin old-branch"],
+)

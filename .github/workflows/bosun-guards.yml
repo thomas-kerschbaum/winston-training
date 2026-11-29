@@ -1,0 +1,75 @@
+# Bosun guards — the remote leg of Bosun's close-out checks (adopter edition). Workflow
+# hygiene, not a security control: your security system owns any real limit.
+# Home reference: specs/bosun-git-floor/bosun-git-floor-hub.md in the Bosun home repo.
+#
+# WHAT RUNS OUT OF THE BOX: a whitespace / conflict-marker check only. It needs nothing
+# beyond the checkout, so this workflow is green on a fresh adopter repo's first PR (and
+# on the repo's very first commit — the no-parent case is guarded below).
+#
+# WHAT IS DELIBERATELY NOT HERE:
+#   * public-safety guard — that guard is bosun-HOME-only. It blocks machine paths and a
+#     private portfolio, which a normal (private) adopter WANTS in its own tracked files.
+#     Do NOT add it here.
+#   * doc-budget guard — it ships in the Bosun plugin and runs LOCALLY (the plugin Stop
+#     hook + the optional .githooks/pre-commit). A GitHub runner has no plugin cache, so
+#     it is not a CI step by default. To run it in CI you must vendor the script into your
+#     repo — see the commented opt-in block at the bottom.
+#
+# Keep the job name `bosun-guards` stable: it is the status-check context a branch
+# protection rule / ruleset would require if you ever enforce a merge gate.
+
+name: bosun-guards
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege: the guards only read the checked-out tree.
+permissions:
+  contents: read
+
+# Supersede an in-flight run when a PR branch is pushed again.
+concurrency:
+  group: bosun-guards-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bosun-guards:
+    name: bosun-guards
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history — base-relative whitespace diff needs it)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Whitespace / conflict-marker check
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+            echo "Whitespace check on PR net diff: $base..$head"
+            git diff --check "$base" "$head"
+          elif git rev-parse --verify "${{ github.sha }}^" >/dev/null 2>&1; then
+            echo "Push build on main: verifying the tip commit introduced no whitespace errors"
+            git diff --check "${{ github.sha }}^" "${{ github.sha }}"
+          else
+            echo "Initial commit (no parent) — nothing to diff against; skipping."
+          fi
+
+      # ---- OPT-IN: run the doc-budget guard in CI ----------------------------------
+      # The doc-budget guard runs locally via the Bosun plugin by default. To ALSO run it
+      # on GitHub, vendor the script into your repo (copy check-doc-budget.mjs from the
+      # Bosun plugin/home to scripts/check-doc-budget.mjs) and uncomment the two steps
+      # below. NOTE: a vendored copy drifts from the plugin's canonical guard — re-sync it
+      # when you update the plugin.
+      #
+      # - name: Set up Node (for the doc-budget guard)
+      #   uses: actions/setup-node@v7
+      #   with:
+      #     node-version: 24
+      #
+      # - name: Doc-budget guard (advisory — never blocks)
+      #   run: node scripts/check-doc-budget.mjs --plain
+      # ------------------------------------------------------------------------------

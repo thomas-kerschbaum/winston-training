@@ -1,0 +1,29 @@
+{
+  "bosunDependencyDeclaration": 1,
+  "state": "example-only",
+  "project": "Winston Training",
+  "manifests": [
+    {
+      "path": "package-lock.json",
+      "why": "Point to an authoritative manifest; do not duplicate its dependency graph."
+    }
+  ],
+  "requirements": [
+    {
+      "id": "example-runtime-role",
+      "workflow": "replace with the gate or workflow that needs this capability",
+      "kind": "runtime",
+      "role": "python_interpreter",
+      "constraint": ">=3.13 <3.14",
+      "why": "Explain the compatibility reason, including when a newer version would be wrong."
+    },
+    {
+      "id": "example-python-module",
+      "workflow": "replace with the consuming workflow",
+      "kind": "python-module",
+      "runtimeRole": "python_interpreter",
+      "module": "openpyxl",
+      "why": "The resolver imports through the declared runtime role so the result identifies the interpreter used."
+    }
+  ]
+}

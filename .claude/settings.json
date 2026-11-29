@@ -1,0 +1,45 @@
+{
+  "enabledPlugins": {
+    "harness@bosun": true
+  },
+  "worktree": {
+    "baseRef": "head"
+  },
+  "permissions": {
+    "deny": [
+      "Edit(//**/.claude/worktrees/**/specs/**)",
+      "Edit(//**/.claude/worktrees/**/research/**)",
+      "Edit(//**/.claude/worktrees/**/SESSION_LOG.md)",
+      "Edit(//**/.claude/worktrees/**/PROJECT_RULINGS.md)",
+      "Edit(//**/.claude/worktrees/**/PROJECT_HANDOFF.md)",
+      "Edit(//**/.claude/worktrees/**/CLAUDE_HANDOFF.md)",
+      "Edit(//**/.claude/worktrees/**/HANDOFF.md)",
+      "Edit(//**/.claude/worktrees/**/PROJECT_HANDOFF.d/**)",
+      "Edit(//**/.claude/worktrees/**/CLAUDE_HANDOFF.d/**)",
+      "Edit(//**/.claude/worktrees/**/HANDOFF.d/**)",
+      "Edit(//**/.claude/worktrees/**/AGENTS.md)",
+      "Write(//**/.claude/worktrees/**/specs/**)",
+      "Write(//**/.claude/worktrees/**/research/**)",
+      "Write(//**/.claude/worktrees/**/SESSION_LOG.md)",
+      "Write(//**/.claude/worktrees/**/PROJECT_RULINGS.md)",
+      "Write(//**/.claude/worktrees/**/PROJECT_HANDOFF.md)",
+      "Write(//**/.claude/worktrees/**/CLAUDE_HANDOFF.md)",
+      "Write(//**/.claude/worktrees/**/HANDOFF.md)",
+      "Write(//**/.claude/worktrees/**/PROJECT_HANDOFF.d/**)",
+      "Write(//**/.claude/worktrees/**/CLAUDE_HANDOFF.d/**)",
+      "Write(//**/.claude/worktrees/**/HANDOFF.d/**)",
+      "Write(//**/.claude/worktrees/**/AGENTS.md)",
+      "NotebookEdit(//**/.claude/worktrees/**/specs/**)",
+      "NotebookEdit(//**/.claude/worktrees/**/research/**)",
+      "NotebookEdit(//**/.claude/worktrees/**/SESSION_LOG.md)",
+      "NotebookEdit(//**/.claude/worktrees/**/PROJECT_RULINGS.md)",
+      "NotebookEdit(//**/.claude/worktrees/**/PROJECT_HANDOFF.md)",
+      "NotebookEdit(//**/.claude/worktrees/**/CLAUDE_HANDOFF.md)",
+      "NotebookEdit(//**/.claude/worktrees/**/HANDOFF.md)",
+      "NotebookEdit(//**/.claude/worktrees/**/PROJECT_HANDOFF.d/**)",
+      "NotebookEdit(//**/.claude/worktrees/**/CLAUDE_HANDOFF.d/**)",
+      "NotebookEdit(//**/.claude/worktrees/**/HANDOFF.d/**)",
+      "NotebookEdit(//**/.claude/worktrees/**/AGENTS.md)"
+    ]
+  }
+}

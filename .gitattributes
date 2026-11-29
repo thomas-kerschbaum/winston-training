@@ -1,0 +1,42 @@
+# Bosun git-hygiene pins. Line endings are pinned to LF for any file whose content is
+# executed by a POSIX shell or Node, so a Windows clone under core.autocrlf=true can't
+# inject CRLF and break it on a Linux CI runner or after a repo move. Harmless for files
+# you don't have yet — a pattern that matches nothing is simply a no-op.
+
+# The pre-commit close-out hook (if you install it) runs under git's sh; a CRLF shebang
+# (#!/bin/sh\r) breaks it on checkout.
+.githooks/pre-commit text eol=lf
+*.sh text eol=lf
+
+# GitHub Actions workflows execute their `run:` blocks as bash on Linux runners; a CRLF
+# in the script body breaks the shell ($'\r').
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Node scripts (plugin/helper) — keep `#!/usr/bin/env node` shebangs valid and endings
+# deterministic on every clone (macOS / Linux / Windows).
+*.mjs text eol=lf
+
+# Binary files — never apply text/EOL normalization. `text=auto` heuristics are good but not
+# perfect, and a line-ending conversion applied to an Office file or image CORRUPTS it. In a
+# local-only repo (no push gate, no CI) a corrupted binary is found by a human opening it, not by
+# a check — so pin the common deliverable/instrument formats a fleet project ships or holds.
+*.xlsx binary
+*.xlsm binary
+*.xls  binary
+*.docx binary
+*.doc  binary
+*.pdf  binary
+*.zip  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.ttf  binary
+
+# ⚠ Stat-cache safety — read BEFORE adding `* text=auto` or any `eol=` renormalization to an
+# EXISTING tree. Normalizing line endings changes file SIZE, which invalidates git's stat cache:
+# `git status` can report dozens of files "modified" while `git diff` shows zero content change.
+# Both are correct — the cache is stale, not the tree. The FIX is `git update-index --refresh`
+# (no commit needed; content never changed). Do NOT reach for `git reset --hard` or
+# `git checkout -- .` — they destroy real uncommitted work (Bosun's offered workflow profiles refuse them).
+# Commit or stash in-flight work BEFORE introducing normalization, so the refresh lands clean.

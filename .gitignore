@@ -1,0 +1,28 @@
+# Bosun per-project gitignore (merge into your project's .gitignore)
+
+# Local checkpoint publisher identities, queued payloads and receipts
+.bosun/progress/
+
+# Operational-lane worktrees (the design-surface deny is scoped to these paths)
+.claude/worktrees/
+
+# Generated Python environments — keep deep dependency trees out of Git/worktree checkouts
+.venv/
+venv/
+
+# Machine-specific allows — prompt-reduction only, NEVER a security boundary
+.claude/settings.local.json
+
+# Machine-specific operator record: absolute paths, shell editions, local surface names.
+# AGENTS.md §6 directs operator surfaces here, so the convention is shipped — this is the
+# ignore rule that makes it safe. Mirrors the bosun home's own .gitignore.
+CLAUDE.local.md
+
+# Outbox bundles: the envelope and its hash manifest are tracked; the payload bytes (PDFs, decks, bulky
+# exports) leave by a conveyance the person decides, never by Git. Synced-drive destinations name machine
+# paths, so they stay local. Declare which ignored files may be bundled in BOSUN_SHARE.json.
+outbox/**/payload/
+.bosun/share/
+
+# Inbox items land untracked-and-visible (git status is the triage cue); README is tracked
+# (inbox/README.md is committed; items are not — see inbox/README.md)
