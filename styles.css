@@ -134,7 +134,6 @@ body { min-height: 100vh; }
 }
 .btn:active { transform: scale(0.98); }
 .btn-primary { background: var(--green); color: var(--primary-ink); border-color: var(--green); }
-.btn-amber { background: var(--amber); color: #3a2a12; border-color: var(--amber); }
 .btn-ghost { background: transparent; }
 .btn-danger { background: transparent; color: var(--danger); border-color: var(--danger); }
 .btn-block { width: 100%; }
@@ -146,17 +145,19 @@ body { min-height: 100vh; }
 .action-grid .btn .ico { font-size: 24px; }
 .action-grid .full { grid-column: 1 / -1; }
 
-/* ---------- Suggestions ---------- */
-.suggest-item {
+/* ---------- Today's training plan ---------- */
+.plan-item {
   display: flex; align-items: center; gap: 12px;
   padding: 11px 12px; border: 1px solid var(--line); border-radius: 13px;
   margin-top: 8px; background: var(--green-soft);
 }
-.suggest-item .s-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.suggest-item .s-body { flex: 1; min-width: 0; }
-.suggest-item .s-title { font-weight: 650; font-size: .96rem; }
-.suggest-item .s-meta { font-size: .78rem; color: var(--ink-soft); margin-top: 1px; }
-.suggest-item .btn { flex-shrink: 0; }
+.plan-item .s-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; align-self: flex-start; margin-top: 5px; }
+.plan-item .s-body { flex: 1; min-width: 0; }
+.plan-item .s-title { font-weight: 650; font-size: .96rem; }
+.plan-item .s-meta { font-size: .78rem; color: var(--ink-soft); margin-top: 1px; }
+.plan-actions { flex-shrink: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: center; }
+.plan-actions .link-btn { font-size: .74rem; }
+.progress.sm { height: 5px; margin-top: 6px; max-width: 170px; }
 
 .section-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-soft); font-weight: 700; margin: 18px 2px 8px; }
 
@@ -293,41 +294,7 @@ select { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w
 .sync-badge.sync-on { color: var(--s-learned); border-color: var(--s-learned); }
 .sync-badge.sync-err { color: var(--danger); border-color: var(--danger); }
 
-/* ---------- Daily care: record ---------- */
-.potty-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.potty-btn {
-  border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 12%, var(--card));
-  color: var(--ink); border-radius: 15px; padding: 16px 10px; cursor: pointer;
-  display: flex; flex-direction: column; align-items: center; gap: 6px; font: inherit;
-  transition: transform .06s ease;
-}
-.potty-btn:active { transform: scale(0.97); }
-.potty-btn .pb-emoji { font-size: 26px; }
-.potty-btn .pb-label { font-weight: 650; font-size: .92rem; }
-
-.timer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.timer-btn {
-  border: 2px solid var(--line); background: var(--bg); color: var(--ink);
-  border-radius: 15px; padding: 16px 12px; cursor: pointer; font: inherit; text-align: left;
-  display: flex; flex-direction: column; gap: 4px; min-height: 84px; justify-content: center;
-  transition: transform .06s ease;
-}
-.timer-btn:active { transform: scale(0.98); }
-.timer-btn.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--card)); }
-.timer-btn .t-label { font-weight: 700; }
-.timer-btn .t-val { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
-.timer-btn:not(.on) .t-val { font-size: .95rem; font-weight: 600; color: var(--ink-soft); }
-.timer-btn .t-hint { font-size: .72rem; color: var(--c); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
-
-.running-banner {
-  display: flex; align-items: center; gap: 12px;
-  border-left: 4px solid var(--amber);
-}
-.running-banner .rb-pulse { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; animation: pulse 1.3s ease-in-out infinite; }
-@keyframes pulse { 0%,100% { opacity: 1; transform: scale(1);} 50% { opacity: .4; transform: scale(.7);} }
-.running-banner .rb-title { font-weight: 700; }
-.running-banner .rb-time { font-size: .84rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-
+/* ---------- Streak card (human training habit) ---------- */
 .streak-card {
   display: flex; align-items: center; gap: 14px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--s-learned) 22%, var(--card)), var(--card));
@@ -338,33 +305,6 @@ select { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w
 .streak-card .streak-title { font-weight: 700; }
 .streak-card .streak-sub { font-size: .82rem; color: var(--ink-soft); margin-top: 2px; }
 .streak-card .streak-emoji { font-size: 30px; }
-.streak-card .streak-best { font-size: .78rem; color: var(--ink-soft); margin-top: 5px; }
-.streak-card .streak-best strong { color: var(--s-learned); }
-.streak-card .streak-best.record { color: var(--amber); font-weight: 700; }
-.streak-line { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .88rem; color: var(--ink-soft); }
-.streak-line strong { color: var(--s-learned); font-size: 1rem; }
-
-.data-row { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-top: 1px solid var(--line); }
-.data-row:first-of-type { border-top: none; }
-.data-row .s-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
-.data-row .s-main { flex: 1; min-width: 0; }
-.data-row .s-title { font-weight: 600; font-size: .95rem; }
-
-/* ---------- Daily care: view/stats ---------- */
-.stat-row { display: flex; gap: 10px; }
-.stat { flex: 1; text-align: center; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 6px; }
-.stat-num { font-size: 1.5rem; font-weight: 800; line-height: 1.1; }
-.stat-lab { font-size: .74rem; color: var(--ink-soft); margin-top: 3px; }
-
-.chart-wrap { margin-top: 10px; overflow-x: auto; }
-.legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
-.lg-item { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-soft); }
-.lg-item .s-dot { width: 10px; height: 10px; border-radius: 50%; }
-
-.hm-title { margin: 16px 0 6px; }
-.heatmap { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; }
-.hm-cell { aspect-ratio: 1 / 1.4; border-radius: 3px; border: 1px solid var(--line); }
-.hm-axis { display: flex; justify-content: space-between; margin-top: 4px; font-size: .68rem; color: var(--ink-soft); }
 
 /* ---------- Toast ---------- */
 .toast {

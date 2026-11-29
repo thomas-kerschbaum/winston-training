@@ -36,27 +36,6 @@ const REINFORCERS = ['Treats', 'Toy', 'Praise', 'Affection', 'Playtime', 'Clicke
 const MASTERY_TARGET = 15;   // D-complete sessions after "learned" -> mastered
 const INPROCESS_AT = 3;      // train count that promotes introduced -> in-process
 
-/* Daily-care data: potty events + duration timers (crate/park) */
-// Colors chosen to read intuitively: pee = yellow, poop = brown; indoor
-// accidents shift to warm alert tones (orange / red).
-const POTTY_COLOR = {
-  'pee-out': '#E6B82E',   // yellow
-  'poop-out': '#7A4B27',  // brown
-  'pee-in': '#E87B33',    // orange (accident)
-  'poop-in': '#C0392B',   // red (accident)
-};
-const POTTY_LABEL = {
-  'pee-out': 'Pee',
-  'poop-out': 'Poop',
-  'pee-in': 'Pee (inside)',
-  'poop-in': 'Poop (inside)',
-};
-const POTTY_KEYS = ['pee-out', 'poop-out', 'pee-in', 'poop-in'];
-function pottyKey(p) { return p.kind + (p.inside ? '-in' : '-out'); }
-
-const DUR_COLOR = { crate: '#6B4D39', park: '#5B8C7B' };
-const DUR_LABEL = { crate: 'Crate', park: 'Park' };
-
 /* ---------------------------------------------------------------- storage */
 
 function uid() {
@@ -66,7 +45,6 @@ function uid() {
 const DEFAULT_SKILLS = [
   ['Name recognition', 'Winston looks at you when he hears his name.', 'Say his name in a happy tone; mark & reward eye contact. Start in quiet rooms.'],
   ['Sit', 'Puppy sits on cue.', 'Lure with a treat over the head; mark the moment his rear touches the floor, then add the verbal cue.'],
-  ['Potty training', 'Reliable elimination outside / on pad.', 'Frequent scheduled trips outside, reward immediately after going, supervise closely indoors.'],
   ['Crate comfort', 'Settles calmly in the crate.', 'Feed meals in the crate, toss treats in, build duration slowly with the door open then closed.'],
   ['Down', 'Puppy lies down on cue.', 'Lure from a sit down to the floor; mark elbows-down; fade the lure into a hand signal.'],
   ['Leash manners', 'Walks without pulling.', 'Reward position at your side; stop when he pulls, reward when the leash is loose.'],
@@ -93,8 +71,6 @@ function seedState() {
     })),
     sessions: [],             // newest handling done at read time
     suggestSeed: 0,
-    potty: [],                // { id, kind:'pee'|'poop', inside:bool, ts }
-    durations: [],            // { id, kind:'crate'|'park', start, end|null }
   };
 }
 
@@ -108,8 +84,9 @@ function load() {
     if (!parsed || !Array.isArray(parsed.skills)) return seedState();
     parsed.sessions = parsed.sessions || [];
     if (typeof parsed.suggestSeed !== 'number') parsed.suggestSeed = 0;
-    parsed.potty = parsed.potty || [];
-    parsed.durations = parsed.durations || [];
+    // v2: daily-care (potty + crate/park timers) removed — drop any legacy data.
+    delete parsed.potty;
+    delete parsed.durations;
     return parsed;
   } catch (e) {
     return seedState();
@@ -227,20 +204,16 @@ function disconnectRoom() {
 function uploadLocalToRoom() {
   const skills = {}; state.skills.forEach((s) => { skills[s.id] = s; });
   const sessions = {}; state.sessions.forEach((s) => { sessions[s.id] = s; });
-  const potty = {}; state.potty.forEach((p) => { potty[p.id] = p; });
-  const durations = {}; state.durations.forEach((d) => { durations[d.id] = d; });
-  return SYNC.roomRef.set({ skills, sessions, potty, durations, meta: { suggestSeed: state.suggestSeed } });
+  return SYNC.roomRef.set({ skills, sessions, meta: { suggestSeed: state.suggestSeed } });
 }
 
 function applyRoomSnapshot(val) {
   state.skills = val.skills ? Object.values(val.skills) : [];
   state.sessions = val.sessions ? Object.values(val.sessions) : [];
-  state.potty = val.potty ? Object.values(val.potty) : [];
-  state.durations = val.durations ? Object.values(val.durations) : [];
   if (val.meta && typeof val.meta.suggestSeed === 'number') state.suggestSeed = val.meta.suggestSeed;
   save(); // refresh local offline cache (does not push back to cloud)
   // Avoid yanking the UI out from under an in-progress form.
-  const editingViews = ['newSession', 'skillForm', 'pottyEdit', 'durationEdit'];
+  const editingViews = ['newSession', 'skillForm'];
   if (editingViews.includes(currentView.name)) updateSyncBadge();
   else render();
 }
@@ -251,10 +224,6 @@ const remote = {
   skillRemove(id) { if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('skills/' + id).remove(); },
   session(s) { if (SYNC.connected && SYNC.roomRef && s) SYNC.roomRef.child('sessions/' + s.id).set(s); },
   sessionRemove(id) { if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('sessions/' + id).remove(); },
-  potty(p) { if (SYNC.connected && SYNC.roomRef && p) SYNC.roomRef.child('potty/' + p.id).set(p); },
-  pottyRemove(id) { if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('potty/' + id).remove(); },
-  duration(d) { if (SYNC.connected && SYNC.roomRef && d) SYNC.roomRef.child('durations/' + d.id).set(d); },
-  durationRemove(id) { if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('durations/' + id).remove(); },
   meta() { if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('meta/suggestSeed').set(state.suggestSeed); },
 };
 
@@ -295,8 +264,13 @@ function ageString() {
   const birth = new Date(BIRTHDATE.getFullYear(), BIRTHDATE.getMonth(), BIRTHDATE.getDate());
   const ms = today - birth;
   const totalDays = Math.floor(ms / 86400000);
-  if (totalDays < 0) return { weeks: 0, days: 0, totalDays: 0, future: true };
-  return { weeks: Math.floor(totalDays / 7), days: totalDays % 7, totalDays, future: false };
+  if (totalDays < 0) return { months: 0, days: 0, totalDays: 0, future: true };
+  // Calendar months + remaining days.
+  let months = (today.getFullYear() - birth.getFullYear()) * 12 + (today.getMonth() - birth.getMonth());
+  if (today.getDate() < birth.getDate()) months--;
+  const anchor = new Date(birth.getFullYear(), birth.getMonth() + months, birth.getDate());
+  const days = Math.floor((today - anchor) / 86400000);
+  return { months, days, totalDays, future: false };
 }
 
 function fmtDate(ts) {
@@ -430,7 +404,6 @@ function go(name, params) {
 }
 
 function render() {
-  stopTicker();
   const v = currentView.name;
   if (v === 'dashboard') return renderDashboard();
   if (v === 'newSession') return renderNewSession();
@@ -438,10 +411,6 @@ function render() {
   if (v === 'skills') return renderSkills();
   if (v === 'skillForm') return renderSkillForm(currentView.skillId);
   if (v === 'sync') return renderSync();
-  if (v === 'record') return renderRecord();
-  if (v === 'viewData') return renderViewData();
-  if (v === 'pottyEdit') return renderPottyEdit(currentView.id);
-  if (v === 'durationEdit') return renderDurationEdit(currentView.id);
   return renderDashboard();
 }
 
@@ -460,23 +429,16 @@ function renderDashboard() {
   const a = ageString();
   const ageMain = a.future
     ? 'Coming soon!'
-    : `${a.weeks} week${a.weeks === 1 ? '' : 's'}, ${a.days} day${a.days === 1 ? '' : 's'}`;
+    : `${a.months} month${a.months === 1 ? '' : 's'}, ${a.days} day${a.days === 1 ? '' : 's'}`;
   const ageSub = a.future
     ? `Born ${BIRTHDATE.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}`
-    : `${a.totalDays} days old · born ${BIRTHDATE.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+    : `Born ${BIRTHDATE.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
   const suggestions = getSuggestions();
   const sessionCount = state.sessions.length;
 
-  const suggestHtml = suggestions.length ? suggestions.map((s) => `
-    <div class="suggest-item">
-      <span class="s-dot" style="background:${STATUS_COLOR[s.status]}"></span>
-      <div class="s-body">
-        <div class="s-title">${esc(s.title)}</div>
-        <div class="s-meta">${STATUS_LABEL[s.status]} · trained ${s.trainCount}×${suggestReason(s)}</div>
-      </div>
-      <button class="btn btn-primary btn-sm" data-act="train-skill" data-id="${s.id}">Train</button>
-    </div>`).join('') : `<p class="muted small" style="margin:8px 0 0">Add some skills to get training suggestions.</p>`;
+  const suggestHtml = suggestions.length ? suggestions.map(planRowHtml).join('')
+    : `<p class="muted small" style="margin:8px 0 0">Add some skills and they’ll show up here as your daily plan.</p>`;
 
   app.innerHTML = `
     ${topbar(`${DOG_NAME}`, false, `<button class="back" data-act="go-sync" aria-label="Sync settings" style="font-size:18px">⚙️</button>`)}
@@ -491,36 +453,27 @@ function renderDashboard() {
       <div class="paw-deco">🐾</div>
     </div>
 
-    ${runningBannerHtml()}
+    ${trainingStreakHtml()}
 
-    <div class="section-label">Daily care</div>
-    <div class="action-grid">
-      <button class="btn btn-amber full btn-lg" data-act="go-record">
-        <span class="ico">⏱️</span> Record data
-      </button>
-      <button class="btn full" data-act="go-viewData">
-        <span class="ico">📊</span> View / edit data
-      </button>
-    </div>
-
-    <div class="section-label">Training</div>
+    <div class="section-label">Today’s training</div>
     <div class="card">
       <div class="row-between">
-        <h2>Suggested for today</h2>
+        <h2>What to work on</h2>
         <button class="link-btn" data-act="refresh-suggest">↻ Shuffle</button>
       </div>
+      <p class="muted small" style="margin:2px 0 10px">Tap ✓ the moment you’ve practiced — one tap logs it.</p>
       ${suggestHtml}
     </div>
 
     <div class="action-grid">
       <button class="btn btn-primary full btn-lg" data-act="go-newSession">
-        <span class="ico">📝</span> New training session
+        <span class="ico">📝</span> Log with detail (3 D’s)
       </button>
       <button class="btn" data-act="go-log">
         <span class="ico">📚</span> Past sessions
       </button>
       <button class="btn" data-act="go-skills">
-        <span class="ico">🎯</span> View skills
+        <span class="ico">🎯</span> Skills
       </button>
       <button class="btn full" data-act="go-newSkill">
         <span class="ico">➕</span> New skill
@@ -532,20 +485,85 @@ function renderDashboard() {
   `;
 
   bindDashboard();
-  startTicker();
 }
 
-function runningBannerHtml() {
-  const running = state.durations.filter((d) => !d.end);
-  if (!running.length) return '';
-  return running.map((d) => `
-    <div class="card running-banner" data-act="go-record">
-      <span class="rb-pulse" style="background:${DUR_COLOR[d.kind]}"></span>
-      <div>
-        <div class="rb-title">${DUR_LABEL[d.kind]} timer running</div>
-        <div class="rb-time"><span data-elapsed-start="${d.start}">0:00:00</span> · tap to stop</div>
-      </div>
-    </div>`).join('');
+/* A row in the dashboard "Today's training" plan: one tap logs a session. */
+function planRowHtml(s) {
+  let bar = '';
+  if (s.status === 'introduced') {
+    const pct = Math.min(100, (s.trainCount / INPROCESS_AT) * 100);
+    bar = `<div class="progress sm"><span style="width:${pct}%"></span></div>`;
+  } else if (s.status === 'learned') {
+    const pct = Math.min(100, (s.masteryCount / MASTERY_TARGET) * 100);
+    bar = `<div class="progress sm"><span style="width:${pct}%"></span></div>`;
+  }
+  return `<div class="plan-item">
+    <span class="s-dot" style="background:${STATUS_COLOR[s.status]}"></span>
+    <div class="s-body">
+      <div class="s-title">${esc(s.title)}</div>
+      <div class="s-meta">${STATUS_LABEL[s.status]}${suggestReason(s)}</div>
+      ${bar}
+    </div>
+    <div class="plan-actions">
+      <button class="btn btn-primary btn-sm" data-act="quick-log" data-id="${s.id}">✓ Trained</button>
+      <button class="link-btn" data-act="detail-log" data-id="${s.id}">＋ detail</button>
+    </div>
+  </div>`;
+}
+
+/* Human habit streak: consecutive days with at least one logged session. */
+function trainingStreak() {
+  const days = new Set();
+  state.sessions.forEach((s) => {
+    const d = new Date(s.timestamp);
+    const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    days.add(Math.round(mid / 86400000));
+  });
+  const now = new Date();
+  const todayNum = Math.round(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 86400000);
+  const trainedToday = days.has(todayNum);
+  let cursor = trainedToday ? todayNum : (days.has(todayNum - 1) ? todayNum - 1 : null);
+  let count = 0;
+  while (cursor !== null && days.has(cursor)) { count++; cursor--; }
+  return { count, trainedToday };
+}
+
+function trainingStreakHtml() {
+  if (!state.sessions.length) return '';
+  const s = trainingStreak();
+  const emoji = s.count >= 14 ? '🏆' : (s.count >= 3 ? '🔥' : '🐾');
+  const sub = s.trainedToday
+    ? 'Trained today — nice! Keep the chain going.'
+    : (s.count > 0 ? 'Train once today to keep your streak alive.' : 'Log a session to start a streak.');
+  return `<div class="card streak-card">
+    <div class="streak-num">${s.count}</div>
+    <div class="streak-body">
+      <div class="streak-title">day${s.count === 1 ? '' : 's'} in a row</div>
+      <div class="streak-sub">${sub}</div>
+    </div>
+    <div class="streak-emoji">${emoji}</div>
+  </div>`;
+}
+
+/* One-tap log: records a session for a single skill with no D's, instantly. */
+function quickLog(skillId) {
+  const skill = skillById(skillId);
+  if (!skill) return;
+  const session = {
+    id: uid(),
+    timestamp: Date.now(),
+    entries: [{
+      skillId,
+      reinforcers: [],
+      reflection: '',
+      d: { duration: false, distance: false, distraction: false },
+      dNotes: { duration: '', distance: '', distraction: '' },
+    }],
+  };
+  const { celebrations } = commitSession(session);
+  toast(`Logged ${skill.title} ✓`);
+  render();
+  if (celebrations.length) playCelebrations(celebrations);
 }
 
 function suggestReason(s) {
@@ -567,8 +585,8 @@ function bindDashboard() {
       else if (act === 'go-newSkill') go('skillForm', { skillId: null });
       else if (act === 'refresh-suggest') { state.suggestSeed += 1; save(); remote.meta(); render(); }
       else if (act === 'go-sync') go('sync');
-      else if (act === 'go-record') go('record');
-      else if (act === 'go-viewData') go('viewData');
+      else if (act === 'quick-log') quickLog(el.dataset.id);
+      else if (act === 'detail-log') go('newSession', { preselect: el.dataset.id });
       else if (act === 'train-skill') go('newSession', { preselect: el.dataset.id });
     });
   });
@@ -1030,35 +1048,6 @@ function saveSkillForm(skillId) {
   }
 }
 
-/* ===================================================================
-   DAILY CARE — potty events + crate/park timers
-   =================================================================== */
-
-/* ---- live elapsed ticker (updates any [data-elapsed-start] element) ---- */
-let tickInterval = null;
-function startTicker() {
-  stopTicker();
-  const tick = () => {
-    const els = document.querySelectorAll('[data-elapsed-start]');
-    els.forEach((el) => { el.textContent = fmtClock(Date.now() - (+el.dataset.elapsedStart)); });
-  };
-  if (document.querySelector('[data-elapsed-start]')) { tick(); tickInterval = setInterval(tick, 1000); }
-}
-function stopTicker() { if (tickInterval) { clearInterval(tickInterval); tickInterval = null; } }
-
-function fmtClock(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
-}
-function fmtDurShort(ms) {
-  const totalMin = Math.round(ms / 60000);
-  const h = Math.floor(totalMin / 60), m = totalMin % 60;
-  if (h && m) return h + 'h ' + m + 'm';
-  if (h) return h + 'h';
-  return m + 'm';
-}
-
 /* ---- toast ---- */
 function toast(msg) {
   let t = document.getElementById('toast');
@@ -1067,490 +1056,6 @@ function toast(msg) {
   t.classList.add('show');
   clearTimeout(t._to);
   t._to = setTimeout(() => t.classList.remove('show'), 1900);
-}
-
-/* ---- time windows ---- */
-const WINDOWS = [
-  ['today', 'Today'], ['week', 'Week'], ['month', 'Month'],
-  ['3mo', '3 mo'], ['6mo', '6 mo'], ['year', 'Year'], ['custom', 'Custom'],
-];
-const DAY_MS = 86400000;
-function rangeFor(win, from, to) {
-  const now = Date.now();
-  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
-  if (win === 'today') return { start: midnight.getTime(), end: now, days: 1 };
-  if (win === 'week') return { start: now - 7 * DAY_MS, end: now, days: 7 };
-  if (win === 'month') return { start: now - 30 * DAY_MS, end: now, days: 30 };
-  if (win === '3mo') return { start: now - 90 * DAY_MS, end: now, days: 90 };
-  if (win === '6mo') return { start: now - 180 * DAY_MS, end: now, days: 180 };
-  if (win === 'year') return { start: now - 365 * DAY_MS, end: now, days: 365 };
-  if (win === 'custom') {
-    if (!from || !to) return null;
-    const s = new Date(from + 'T00:00:00');
-    const e = new Date(to + 'T00:00:00'); e.setDate(e.getDate() + 1); // inclusive of end day
-    if (isNaN(s) || isNaN(e) || e <= s) return null;
-    return { start: s.getTime(), end: e.getTime(), days: Math.max(1, Math.round((e - s) / DAY_MS)) };
-  }
-  return null;
-}
-
-/* ---- data mutations ---- */
-function logPotty(kind, inside) {
-  const p = { id: uid(), kind, inside: !!inside, ts: Date.now() };
-  state.potty.push(p);
-  save(); remote.potty(p);
-  return p;
-}
-// Successful (outside) potties in a row since the most recent accident, plus
-// the longest such run ever recorded (personal best).
-function pottyStreak() {
-  const events = state.potty.slice().sort((a, b) => a.ts - b.ts);
-  let run = 0, best = 0, lastAccidentTs = null, everAccident = false;
-  events.forEach((p) => {
-    if (p.inside) { everAccident = true; lastAccidentTs = p.ts; run = 0; }
-    else { run += 1; if (run > best) best = run; }
-  });
-  return {
-    total: events.length,
-    count: run,               // current clean-streak length
-    best,                     // longest clean-streak ever
-    isRecord: run > 0 && run === best,
-    lastAccidentTs,
-    everAccident,
-  };
-}
-function daysAgo(ts) {
-  const d = Math.floor((Date.now() - ts) / DAY_MS);
-  if (d <= 0) return 'today';
-  if (d === 1) return 'yesterday';
-  return d + ' days ago';
-}
-function streakCardHtml() {
-  const s = pottyStreak();
-  if (!s.total) return '';
-  const sub = s.everAccident
-    ? `Last accident ${daysAgo(s.lastAccidentTs)}`
-    : (s.count > 0 ? 'No accidents yet — great job! 🎉' : 'Log a potty to start the streak');
-  const emoji = s.count >= 15 ? '🏆' : (s.count >= 5 ? '🌟' : '🐾');
-  const best = s.best > 0
-    ? (s.isRecord && s.best > 1
-        ? `<div class="streak-best record">🏅 New personal best!</div>`
-        : `<div class="streak-best">Personal best: <strong>${s.best}</strong></div>`)
-    : '';
-  return `<div class="card streak-card">
-    <div class="streak-num">${s.count}</div>
-    <div class="streak-body">
-      <div class="streak-title">clean pott${s.count === 1 ? 'y' : 'ies'} in a row</div>
-      <div class="streak-sub">${sub}</div>
-      ${best}
-    </div>
-    <div class="streak-emoji">${emoji}</div>
-  </div>`;
-}
-
-function runningTimer(kind) { return state.durations.find((d) => d.kind === kind && !d.end); }
-function toggleTimer(kind) {
-  const open = runningTimer(kind);
-  if (open) { open.end = Date.now(); save(); remote.duration(open); return false; }
-  const d = { id: uid(), kind, start: Date.now(), end: null };
-  state.durations.push(d);
-  save(); remote.duration(d);
-  return true;
-}
-
-/* ------------------------------------------------------------- RECORD */
-
-function renderRecord() {
-  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
-  const todays = state.potty.filter((p) => p.ts >= midnight.getTime()).sort((a, b) => b.ts - a.ts);
-  const crateOpen = runningTimer('crate'), parkOpen = runningTimer('park');
-
-  const pbtn = (kind, inside, emoji) => {
-    const k = kind + (inside ? '-in' : '-out');
-    return `<button class="potty-btn" data-act="potty" data-kind="${kind}" data-inside="${inside ? 1 : 0}" style="--c:${POTTY_COLOR[k]}">
-      <span class="pb-emoji">${emoji}</span><span class="pb-label">${POTTY_LABEL[k]}</span></button>`;
-  };
-  const tbtn = (kind, open, emoji) => `
-    <button class="timer-btn ${open ? 'on' : ''}" data-act="timer" data-kind="${kind}" style="--c:${DUR_COLOR[kind]}">
-      <span class="t-label">${emoji} ${DUR_LABEL[kind]}</span>
-      <span class="t-val">${open ? `<span data-elapsed-start="${open.start}">0:00:00</span>` : 'Tap to start'}</span>
-      ${open ? '<span class="t-hint">tap to stop</span>' : ''}
-    </button>`;
-
-  app.innerHTML = `
-    ${topbar('Record data', true)}
-
-    ${streakCardHtml()}
-
-    <div class="card">
-      <h2>Potty</h2>
-      <p class="muted small" style="margin:4px 0 0">Tap when it happens — the time is saved automatically.</p>
-      <div class="potty-grid">
-        ${pbtn('pee', false, '💛')}
-        ${pbtn('poop', false, '💩')}
-        ${pbtn('pee', true, '⚠️')}
-        ${pbtn('poop', true, '⚠️')}
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Timers</h2>
-      <p class="muted small" style="margin:4px 0 0">Tap once to start, again to stop. The elapsed time keeps counting even if you close the app.</p>
-      <div class="timer-row">
-        ${tbtn('crate', crateOpen, '📦')}
-        ${tbtn('park', parkOpen, '🌳')}
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="row-between"><h2>Today so far</h2><button class="link-btn" data-act="add-potty">+ Add past entry</button></div>
-      ${todays.length ? todays.map(pottyRowHtml).join('') : '<p class="muted small" style="margin-top:8px">No potty events logged today yet.</p>'}
-    </div>
-    <div style="height:8px"></div>
-  `;
-
-  app.querySelectorAll('[data-act]').forEach((el) => {
-    const act = el.dataset.act;
-    el.addEventListener('click', () => {
-      if (act === 'back') go('dashboard');
-      else if (act === 'potty') {
-        const p = logPotty(el.dataset.kind, el.dataset.inside === '1');
-        toast(POTTY_LABEL[pottyKey(p)] + ' · ' + fmtTime(p.ts));
-        renderRecord();
-      } else if (act === 'timer') {
-        const started = toggleTimer(el.dataset.kind);
-        toast(DUR_LABEL[el.dataset.kind] + (started ? ' timer started' : ' timer stopped'));
-        renderRecord();
-      } else if (act === 'add-potty') go('pottyEdit', { id: null, from: 'record' });
-      else if (act === 'edit-potty') go('pottyEdit', { id: el.dataset.id, from: 'record' });
-    });
-  });
-  startTicker();
-}
-
-function pottyRowHtml(p) {
-  const k = pottyKey(p);
-  return `<div class="data-row">
-    <span class="s-dot" style="background:${POTTY_COLOR[k]}"></span>
-    <div class="s-main"><div class="s-title">${POTTY_LABEL[k]}</div><div class="small muted">${fmtTime(p.ts)}</div></div>
-    <button class="link-btn" data-act="edit-potty" data-id="${p.id}">Edit</button>
-  </div>`;
-}
-
-/* ------------------------------------------------------------- VIEW DATA */
-
-let viewTab = 'bathroom';
-let viewWindow = 'week';
-let viewFrom = '', viewTo = '';
-
-function renderViewData() {
-  const range = rangeFor(viewWindow, viewFrom, viewTo);
-
-  const tabs = `
-    <div class="filter-row" style="margin-bottom:4px">
-      <span class="chip ${viewTab === 'bathroom' ? 'on' : ''}" data-act="tab" data-t="bathroom">🚽 Bathroom</span>
-      <span class="chip ${viewTab === 'cratepark' ? 'on' : ''}" data-act="tab" data-t="cratepark">📦 Crate &amp; Park</span>
-    </div>`;
-
-  const windowChips = `
-    <div class="filter-row">
-      ${WINDOWS.map(([k, label]) => `<span class="chip ${viewWindow === k ? 'on' : ''}" data-act="win" data-w="${k}">${label}</span>`).join('')}
-    </div>
-    ${viewWindow === 'custom' ? `
-      <div style="display:flex;gap:8px;margin:2px 2px 10px">
-        <label class="field" style="margin:0;flex:1"><span class="lab">From</span><input type="date" id="cFrom" value="${viewFrom}"></label>
-        <label class="field" style="margin:0;flex:1"><span class="lab">To</span><input type="date" id="cTo" value="${viewTo}"></label>
-      </div>` : ''}`;
-
-  let content;
-  if (!range) {
-    content = `<div class="card"><p class="muted small">Pick a valid start and end date.</p></div>`;
-  } else if (viewTab === 'bathroom') {
-    content = bathroomView(range);
-  } else {
-    content = crateParkView(range);
-  }
-
-  app.innerHTML = `${topbar('View / edit data', true)}${tabs}${windowChips}${content}<div style="height:10px"></div>`;
-  bindViewData(range);
-}
-
-function bathroomView(range) {
-  const events = state.potty.filter((p) => p.ts >= range.start && p.ts < range.end).sort((a, b) => b.ts - a.ts);
-  const total = events.length;
-  const accidents = events.filter((p) => p.inside).length;
-  const pct = total ? Math.round((accidents / total) * 100) : 0;
-
-  const legend = POTTY_KEYS.map((k) =>
-    `<span class="lg-item"><span class="s-dot" style="background:${POTTY_COLOR[k]}"></span>${POTTY_LABEL[k]}</span>`).join('');
-
-  const entries = events.length
-    ? events.map(pottyRowHtml).join('')
-    : '<p class="muted small" style="margin-top:8px">No potty events in this window.</p>';
-
-  return `
-    <div class="card">
-      <div class="stat-row">
-        <div class="stat"><div class="stat-num">${total}</div><div class="stat-lab">Potties</div></div>
-        <div class="stat"><div class="stat-num">${accidents}</div><div class="stat-lab">Accidents</div></div>
-        <div class="stat"><div class="stat-num">${pct}%</div><div class="stat-lab">Accident rate</div></div>
-      </div>
-      ${streakLineHtml()}
-    </div>
-
-    <div class="card">
-      <h2 class="small">Times of day</h2>
-      ${total ? bathroomScatterSVG(events, range) : '<p class="muted small" style="margin-top:8px">No data to plot yet.</p>'}
-      ${total ? `<div class="hm-title small muted">Frequency by hour</div>${hourHeatmap(events)}` : ''}
-      <div class="legend">${legend}</div>
-    </div>
-
-    <div class="card">
-      <div class="row-between"><h2 class="small">Entries</h2><button class="link-btn" data-act="add-potty">+ Add entry</button></div>
-      ${entries}
-    </div>`;
-}
-
-function streakLineHtml() {
-  const s = pottyStreak();
-  if (!s.total) return '';
-  const tail = s.everAccident ? ` · last accident ${daysAgo(s.lastAccidentTs)}` : ' · no accidents yet 🎉';
-  const best = s.best > 0 ? ` · best ${s.best}` : '';
-  return `<div class="streak-line">🎯 <strong>${s.count}</strong> clean pott${s.count === 1 ? 'y' : 'ies'} in a row${best}${tail}</div>`;
-}
-
-function bathroomScatterSVG(events, range) {
-  const W = 340, H = 190, ml = 26, mr = 10, mt = 12, mb = 22;
-  const plotW = W - ml - mr, plotH = H - mt - mb;
-  const tod = (ts) => { const d = new Date(ts); return (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400; };
-  const span = Math.max(1, range.end - range.start);
-  const singleDay = range.days <= 1;
-
-  const grid = [0, 6, 12, 18, 24].map((h) => {
-    const x = ml + (h / 24) * plotW;
-    return `<line x1="${x}" y1="${mt}" x2="${x}" y2="${mt + plotH}" stroke="var(--line)" stroke-width="1"/>
-      <text x="${x}" y="${H - 7}" text-anchor="middle" font-size="10" fill="var(--ink-soft)">${h === 0 ? '12a' : h === 12 ? '12p' : h === 24 ? '12a' : (h < 12 ? h + 'a' : (h - 12) + 'p')}</text>`;
-  }).join('');
-
-  const dots = events.map((p, i) => {
-    const x = ml + tod(p.ts) * plotW;
-    // y by date within the window (newest near top); for single-day, jitter to spread overlaps
-    const frac = singleDay ? (0.15 + 0.7 * hashSeed('' + p.id)) : (1 - (p.ts - range.start) / span);
-    const y = mt + frac * plotH;
-    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${POTTY_COLOR[pottyKey(p)]}" fill-opacity="0.85" stroke="#00000022"/>`;
-  }).join('');
-
-  return `<div class="chart-wrap"><svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Potty times of day">
-    ${grid}${dots}
-  </svg></div>`;
-}
-
-function hourHeatmap(events) {
-  const counts = new Array(24).fill(0);
-  events.forEach((p) => { counts[new Date(p.ts).getHours()]++; });
-  const max = Math.max(1, ...counts);
-  const cells = counts.map((c, h) => {
-    const alpha = c === 0 ? 0 : 0.18 + 0.82 * (c / max);
-    const bg = c ? `rgba(184,125,79,${alpha.toFixed(2)})` : 'var(--bg)';
-    return `<div class="hm-cell" title="${h}:00 — ${c}" style="background:${bg}"></div>`;
-  }).join('');
-  return `<div class="heatmap">${cells}</div>
-    <div class="hm-axis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>`;
-}
-
-function crateParkView(range) {
-  const block = (kind, emoji) => {
-    const items = state.durations
-      .filter((d) => d.kind === kind && d.end && d.start >= range.start && d.start < range.end)
-      .sort((a, b) => b.start - a.start);
-    const totalMs = items.reduce((a, d) => a + (d.end - d.start), 0);
-    const avg = totalMs / range.days;
-    const rows = items.length
-      ? items.map(durationRowHtml).join('')
-      : '<p class="muted small" style="margin-top:8px">No entries in this window.</p>';
-    return `
-      <div class="card">
-        <div class="row-between"><h2 class="small">${emoji} ${DUR_LABEL[kind]}</h2>
-          <button class="link-btn" data-act="add-duration" data-kind="${kind}">+ Add entry</button></div>
-        <div class="stat-row" style="margin-top:10px">
-          <div class="stat"><div class="stat-num">${fmtDurShort(totalMs)}</div><div class="stat-lab">Total</div></div>
-          <div class="stat"><div class="stat-num">${fmtDurShort(avg)}</div><div class="stat-lab">Avg / day</div></div>
-          <div class="stat"><div class="stat-num">${items.length}</div><div class="stat-lab">Sessions</div></div>
-        </div>
-        <div style="margin-top:10px">${rows}</div>
-      </div>`;
-  };
-  return block('crate', '📦') + block('park', '🌳');
-}
-
-function durationRowHtml(d) {
-  const dur = d.end ? fmtDurShort(d.end - d.start) : 'running';
-  return `<div class="data-row">
-    <span class="s-dot" style="background:${DUR_COLOR[d.kind]}"></span>
-    <div class="s-main"><div class="s-title">${DUR_LABEL[d.kind]} · ${dur}</div>
-      <div class="small muted">${fmtDate(d.start)} · ${fmtTime(d.start)}${d.end ? ' – ' + fmtTime(d.end) : ''}</div></div>
-    <button class="link-btn" data-act="edit-duration" data-id="${d.id}">Edit</button>
-  </div>`;
-}
-
-function bindViewData(range) {
-  app.querySelectorAll('[data-act]').forEach((el) => {
-    const act = el.dataset.act;
-    el.addEventListener('click', () => {
-      if (act === 'back') go('dashboard');
-      else if (act === 'tab') { viewTab = el.dataset.t; renderViewData(); }
-      else if (act === 'win') { viewWindow = el.dataset.w; renderViewData(); }
-      else if (act === 'add-potty') go('pottyEdit', { id: null, from: 'viewData' });
-      else if (act === 'edit-potty') go('pottyEdit', { id: el.dataset.id, from: 'viewData' });
-      else if (act === 'add-duration') go('durationEdit', { id: null, kind: el.dataset.kind, from: 'viewData' });
-      else if (act === 'edit-duration') go('durationEdit', { id: el.dataset.id, from: 'viewData' });
-    });
-  });
-  const cFrom = document.getElementById('cFrom'), cTo = document.getElementById('cTo');
-  if (cFrom) cFrom.addEventListener('change', () => { viewFrom = cFrom.value; renderViewData(); });
-  if (cTo) cTo.addEventListener('change', () => { viewTo = cTo.value; renderViewData(); });
-}
-
-/* ------------------------------------------------- POTTY / DURATION EDIT */
-
-function dateInputVal(ts) { const d = new Date(ts); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
-function timeInputVal(ts) { const d = new Date(ts); const p = (n) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}`; }
-
-function renderPottyEdit(id) {
-  const editing = !!id;
-  const p = editing ? state.potty.find((x) => x.id === id) : null;
-  if (editing && !p) { go('viewData'); return; }
-  const back = currentView.from || 'viewData';
-  const ts = p ? p.ts : Date.now();
-  const kind = p ? p.kind : 'pee';
-  const inside = p ? p.inside : false;
-
-  app.innerHTML = `
-    ${topbar(editing ? 'Edit potty entry' : 'Add potty entry', true)}
-    <div class="card">
-      <label class="field"><span class="lab">Type</span>
-        <select id="p-kind">
-          <option value="pee" ${kind === 'pee' ? 'selected' : ''}>Pee</option>
-          <option value="poop" ${kind === 'poop' ? 'selected' : ''}>Poop</option>
-        </select>
-      </label>
-      <label class="field"><span class="lab">Where</span>
-        <select id="p-loc">
-          <option value="out" ${!inside ? 'selected' : ''}>Outside (normal)</option>
-          <option value="in" ${inside ? 'selected' : ''}>Inside (accident)</option>
-        </select>
-      </label>
-      <div style="display:flex;gap:8px">
-        <label class="field" style="flex:1"><span class="lab">Date</span><input type="date" id="p-date" value="${dateInputVal(ts)}"></label>
-        <label class="field" style="flex:1"><span class="lab">Time</span><input type="time" id="p-time" value="${timeInputVal(ts)}"></label>
-      </div>
-    </div>
-    <button class="btn btn-primary btn-block btn-lg" data-act="save">${editing ? 'Save changes' : 'Add entry'}</button>
-    ${editing ? `<button class="btn btn-danger btn-block mt" data-act="delete">Delete entry</button>` : ''}
-    <div style="height:10px"></div>
-  `;
-
-  app.querySelectorAll('[data-act]').forEach((el) => {
-    const act = el.dataset.act;
-    el.addEventListener('click', () => {
-      if (act === 'back') go(back);
-      else if (act === 'save') {
-        const k = $('#p-kind').value;
-        const inS = $('#p-loc').value === 'in';
-        const dtVal = new Date($('#p-date').value + 'T' + ($('#p-time').value || '00:00'));
-        if (isNaN(dtVal)) { alert('Please enter a valid date and time.'); return; }
-        if (editing) {
-          p.kind = k; p.inside = inS; p.ts = dtVal.getTime();
-          save(); remote.potty(p);
-        } else {
-          const np = { id: uid(), kind: k, inside: inS, ts: dtVal.getTime() };
-          state.potty.push(np); save(); remote.potty(np);
-        }
-        go(back);
-      } else if (act === 'delete') {
-        if (confirm('Delete this potty entry?')) {
-          state.potty = state.potty.filter((x) => x.id !== id);
-          save(); remote.pottyRemove(id);
-          go(back);
-        }
-      }
-    });
-  });
-}
-
-function renderDurationEdit(id) {
-  const editing = !!id;
-  const d = editing ? state.durations.find((x) => x.id === id) : null;
-  if (editing && !d) { go('viewData'); return; }
-  const back = currentView.from || 'viewData';
-  const kind = d ? d.kind : (currentView.kind || 'crate');
-  const start = d ? d.start : Date.now();
-  const end = d ? d.end : null;
-  const running = editing && !d.end;
-
-  app.innerHTML = `
-    ${topbar(editing ? 'Edit ' + DUR_LABEL[kind] + ' entry' : 'Add ' + DUR_LABEL[kind] + ' entry', true)}
-    <div class="card">
-      <label class="field"><span class="lab">Type</span>
-        <select id="d-kind">
-          <option value="crate" ${kind === 'crate' ? 'selected' : ''}>Crate</option>
-          <option value="park" ${kind === 'park' ? 'selected' : ''}>Park</option>
-        </select>
-      </label>
-      <div style="display:flex;gap:8px">
-        <label class="field" style="flex:1"><span class="lab">Start date</span><input type="date" id="d-sdate" value="${dateInputVal(start)}"></label>
-        <label class="field" style="flex:1"><span class="lab">Start time</span><input type="time" id="d-stime" value="${timeInputVal(start)}"></label>
-      </div>
-      <label class="field" style="margin-top:14px;display:flex;flex-direction:row;align-items:center;gap:10px">
-        <input type="checkbox" id="d-running" ${running ? 'checked' : ''} style="width:auto">
-        <span class="lab" style="margin:0">Still running (no end time yet)</span>
-      </label>
-      <div id="endWrap" style="display:${running ? 'none' : 'flex'};gap:8px">
-        <label class="field" style="flex:1"><span class="lab">End date</span><input type="date" id="d-edate" value="${dateInputVal(end || start)}"></label>
-        <label class="field" style="flex:1"><span class="lab">End time</span><input type="time" id="d-etime" value="${timeInputVal(end || Date.now())}"></label>
-      </div>
-      <div class="hintline">Duration is calculated from start to end.</div>
-    </div>
-    <button class="btn btn-primary btn-block btn-lg" data-act="save">${editing ? 'Save changes' : 'Add entry'}</button>
-    ${editing ? `<button class="btn btn-danger btn-block mt" data-act="delete">Delete entry</button>` : ''}
-    <div style="height:10px"></div>
-  `;
-
-  const runningBox = $('#d-running');
-  runningBox.addEventListener('change', () => { $('#endWrap').style.display = runningBox.checked ? 'none' : 'flex'; });
-
-  app.querySelectorAll('[data-act]').forEach((el) => {
-    const act = el.dataset.act;
-    el.addEventListener('click', () => {
-      if (act === 'back') go(back);
-      else if (act === 'save') {
-        const k = $('#d-kind').value;
-        const sVal = new Date($('#d-sdate').value + 'T' + ($('#d-stime').value || '00:00'));
-        if (isNaN(sVal)) { alert('Please enter a valid start date and time.'); return; }
-        let endTs = null;
-        if (!runningBox.checked) {
-          const eVal = new Date($('#d-edate').value + 'T' + ($('#d-etime').value || '00:00'));
-          if (isNaN(eVal)) { alert('Please enter a valid end date and time.'); return; }
-          if (eVal.getTime() <= sVal.getTime()) { alert('End time must be after start time.'); return; }
-          endTs = eVal.getTime();
-        }
-        if (editing) {
-          d.kind = k; d.start = sVal.getTime(); d.end = endTs;
-          save(); remote.duration(d);
-        } else {
-          const nd = { id: uid(), kind: k, start: sVal.getTime(), end: endTs };
-          state.durations.push(nd); save(); remote.duration(nd);
-        }
-        go(back);
-      } else if (act === 'delete') {
-        if (confirm('Delete this entry?')) {
-          state.durations = state.durations.filter((x) => x.id !== id);
-          save(); remote.durationRemove(id);
-          go(back);
-        }
-      }
-    });
-  });
 }
 
 /* ------------------------------------------------------------- SYNC VIEW */

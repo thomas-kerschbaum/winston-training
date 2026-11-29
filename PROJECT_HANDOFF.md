@@ -1,6 +1,6 @@
 # Project Handoff — Winston Training
 
-<!-- WRITE AUTHORITY — Winston Training N: no active head. -->
+WRITE AUTHORITY — no active head. Winston Training 2 closed 2026-11-29T13:34:07-05:00 (see SESSION_LOG).
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -22,29 +22,57 @@ reconciliation work and pointers. A ruling constrains but never replaces a speci
 
 ## Current State
 
-<One paragraph: the current gate / status. What's done, what's live, what's blocked.>
+Winston Training is a **working, shipped-quality PWA** — a mobile-first puppy **training** tracker
+(today's-plan dashboard, one-tap quick-log, skill-progression engine with the 3 D's, day streak,
+visible progress bars, journal). Pure HTML/CSS/JS, no build step, offline-first via `localStorage`,
+with **optional** Firebase Realtime Database sync for a shared multi-device log. **As of session 2 the
+app is training-only** — all daily-care (potty + crate/park timers, bathroom/crate analytics) was
+stripped; legacy `potty`/`durations` fields are dropped from `localStorage` on load (no version bump,
+still `version: 1`). **Deployed to GitHub Pages** at `https://thomas-kerschbaum.github.io/winston-training/`
+(repo `thomas-kerschbaum/winston-training`, served from `main` root) — the family runs it as iPhone
+home-screen PWAs. This folder is now the source of truth: `origin` is set and local `main` was
+force-pushed over the repo's old unrelated history (session 2 close). **Deploy = push `main`** (Pages
+auto-rebuilds; the network-first SW picks up new assets on next online load). Service worker cache is at
+`winston-training-v12`, **bumped by hand** on each release (`sw.js`) — bump it before every deploy.
 
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
-<!-- One line per closed session, e.g.  - Winston Training N — <the work> → SESSION_LOG.
-     Kept as a COMMENT until a real session exists (bosun 325): before a project records its first
-     session, orient.mjs may scan this file for a session number, and a live example line carrying a
-     number is indistinguishable from a real session, so the first head would skip the first number.
-     The orient scripts now ignore comments; this one still names no digit, as a second guard. -->
-- _(none yet — replace this line with the first closed session's cross-reference.)_
+- Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
+- Winston Training 2 — reshaped to training-only (stripped daily-care; one-tap quick-log, today's-plan dashboard, day streak, progress bars; age in months+days); **first deploy to GitHub Pages** (set `origin`, force-pushed `main`) → SESSION_LOG.
+
+---
+
+## Next up (prioritized)
+
+1. **Deploy is a manual two-step: bump `sw.js` cache, then `git push origin main`.** The remote + Pages
+   now exist (done session 2). Highest remaining leverage: a tiny release step that bumps the cache and
+   pushes in one action, so a deploy can't ship stale cached assets or a forgotten push.
+3. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
+   If this is ever reused for another dog, factor these into one config spot.
+4. **No automated tests** for the progression engine (the 3-D rules, Not started → Mastered). A few unit
+   checks around `app.js`'s progression logic would make future edits safe.
+5. **Data model is `version: 1`** with no migration path. Note a plan before any schema change so existing
+   `localStorage` logs aren't lost.
+
+> These are forward opens, not decisions made. Promote one to a spec in `specs/` before building it.
 
 ---
 
 ## Open Decisions
 
-- <Open tree, tagged with a §topic if it touches the design. Keep this list short.>
+- _(None open.)_ The **remote-or-local-only** question is resolved → **remote**: the project is a public
+  GitHub repo deployed to Pages (session 2). Firebase web-config is safe to commit (see `README.md`); no
+  secrets are in the tree.
 
 ---
 
 ## Key Architectural Anchors (do not violate)
 
-- <Invariants this project must not break — e.g. the cwd-is-the-contract launch rule, the
-  three-transport-layers separation, and cross-project writes default to inboxes; a joint write requires
-  an explicit verified per-run mandate.>
+- **No build step, no dependencies, no backend.** Pure static files served as-is; keep it installable
+  and offline-first. Don't introduce a bundler or framework without an explicit decision.
+- **All user data lives in the browser (`localStorage`), optionally mirrored to Firebase.** Offline must
+  keep working; the cache is only a fallback (network-first for navigations, per `sw.js`).
+- **The "family code" is the access key** for Firebase sync — treat it like a password; never log or
+  expose it.
 
 ---
 
