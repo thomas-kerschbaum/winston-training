@@ -1,7 +1,6 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — Winston Training 2: CLOSING (committing) — see SESSION_LOG close entry.
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened=2026-11-29T11:47:18-05:00 | state=committing
+WRITE AUTHORITY — no active head. Winston Training 2 closed 2026-11-29T13:34:07-05:00 (see SESSION_LOG).
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.

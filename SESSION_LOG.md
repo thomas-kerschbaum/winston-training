@@ -38,9 +38,6 @@ Entry shape:
 
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
 
-WRITE AUTHORITY — Winston Training 2: CLOSING (committing) — see close entry below.
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened=2026-11-29T11:47:18-05:00 | state=committing
-
 **Boot.** Session 1 CLOSED (unmerged, branch `winston-training-1`); no active head, no foreign stub, no remote, clean tree. Minted 2; branch `winston-training-2` cut from `winston-training-1` tip.
 
 **Design (operator-aligned).** Mandate via 3 questions: v1 adoption suffered on all four fronts (logging too heavy, no plan, not rewarding, didn't fit real life); scope = **cut friction, keep model**; the 3 D's + 5-stage progression **kept**. So: keep skills/stages/3-D/progression rules exactly; overhaul *recording* and *organization* only.
