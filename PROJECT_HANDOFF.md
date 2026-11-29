@@ -30,7 +30,7 @@ with **optional** Firebase Realtime Database sync for a shared multi-device log.
 app is training-only** — all daily-care (potty + crate/park timers, bathroom/crate analytics) was
 stripped; legacy `potty`/`durations` fields are dropped from `localStorage` on load (no version bump,
 still `version: 1`). **No Git remote yet** — local `main` only; deploy target is GitHub Pages. Service
-worker cache is at `winston-training-v11`, **bumped by hand** on each release (`sw.js`).
+worker cache is at `winston-training-v12`, **bumped by hand** on each release (`sw.js`).
 
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
 - Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
