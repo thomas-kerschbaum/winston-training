@@ -34,12 +34,12 @@ Entry shape:
 
 <!-- Newest entry goes directly below this line. -->
 
-## Winston Training 2 — reshape to training-only — IN-FLIGHT
+## Winston Training 2 — reshape to training-only — CLOSED 2026-11-29T13:34:07-05:00
 
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
 
-WRITE AUTHORITY — Winston Training 2: IN-FLIGHT (stub) — reshape the app (strip potty/daily-care, streamline to training-only, rethink training organization/recording).
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened=2026-11-29T11:47:18-05:00
+WRITE AUTHORITY — Winston Training 2: CLOSING (committing) — see close entry below.
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened=2026-11-29T11:47:18-05:00 | state=committing
 
 **Boot.** Session 1 CLOSED (unmerged, branch `winston-training-1`); no active head, no foreign stub, no remote, clean tree. Minted 2; branch `winston-training-2` cut from `winston-training-1` tip.
 
@@ -51,6 +51,8 @@ BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened
 - **Dashboard reorg**: suggestions → **"Today's training"** actionable plan (`planRowHtml`); added **day streak** (`trainingStreak`/`trainingStreakHtml`, consecutive days with ≥1 session) and per-row **progress bars** toward next stage.
 - **Shell**: `sw.js` cache `v10`→`v11`; `README.md` rewritten to training-only + one-tap framing.
 - **Dashboard age** (follow-up, same session): `ageString()` now returns **calendar months + remaining days** instead of weeks+days; the subtext shows only the birthday (`Born May 15, 2026`) — the `N days old` line removed. SW cache `v11`→`v12`. Verified live ("6 months, 14 days"). Commit `4eacfcc`.
+
+**Close.** Operator-signalled `fully close mp` at 2026-11-29T13:34:07-05:00. **First deployment of this project to a Git remote.** Discovered the live site is GitHub Pages at `thomas-kerschbaum/winston-training` (URL `https://thomas-kerschbaum.github.io/winston-training/`), which the family uses via iPhone home-screen PWAs; its `main` (`92885ca`) was an unrelated upload-history, so none of sessions 1–2's local commits had ever reached it (the deployed app was the pre-reshape version). Resolved the **remote-or-local-only** Open Decision → **remote** (public repo; Firebase web-config is safe to commit). Merged `winston-training-2` into local `main` (`--no-ff`), added `origin`, and **force-pushed `main`** to make this folder the source of truth (the old unrelated remote history was replaced). Pages auto-redeploys; the PWAs' network-first SW (`v12`) picks up the new code on next online load. `mp` here is a real push (remote now exists), reported complete. Marker retired.
 - **Verified** in the local preview (python http.server): fresh seed → dashboard plan renders; one-tap ✓ logs, fires "Introduced!" celebration, streak shows **1**, progress bar appears; ＋detail opens the full 3-D form preselected; Past sessions renders the no-D entry ("Reinforcer: —"). `node --check app.js` clean; no console errors. Commit on `winston-training-2`.
 
 ## Winston Training 1 — seed handoff & next steps — CLOSED 2026-11-29T11:40:34-05:00

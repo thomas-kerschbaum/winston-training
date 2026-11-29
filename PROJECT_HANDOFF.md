@@ -1,7 +1,7 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — Winston Training 2: IN-FLIGHT (stub) — reshape the app (strip potty/daily-care, streamline to training-only, rethink training organization/recording). Written by this automated bosun boot ritual (an agent write head), NOT by the operator.
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened=2026-11-29T11:47:18-05:00
+WRITE AUTHORITY — Winston Training 2: CLOSING (committing) — see SESSION_LOG close entry.
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened=2026-11-29T11:47:18-05:00 | state=committing
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -29,21 +29,24 @@ visible progress bars, journal). Pure HTML/CSS/JS, no build step, offline-first 
 with **optional** Firebase Realtime Database sync for a shared multi-device log. **As of session 2 the
 app is training-only** — all daily-care (potty + crate/park timers, bathroom/crate analytics) was
 stripped; legacy `potty`/`durations` fields are dropped from `localStorage` on load (no version bump,
-still `version: 1`). **No Git remote yet** — local `main` only; deploy target is GitHub Pages. Service
-worker cache is at `winston-training-v12`, **bumped by hand** on each release (`sw.js`).
+still `version: 1`). **Deployed to GitHub Pages** at `https://thomas-kerschbaum.github.io/winston-training/`
+(repo `thomas-kerschbaum/winston-training`, served from `main` root) — the family runs it as iPhone
+home-screen PWAs. This folder is now the source of truth: `origin` is set and local `main` was
+force-pushed over the repo's old unrelated history (session 2 close). **Deploy = push `main`** (Pages
+auto-rebuilds; the network-first SW picks up new assets on next online load). Service worker cache is at
+`winston-training-v12`, **bumped by hand** on each release (`sw.js`) — bump it before every deploy.
 
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
 - Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
-- Winston Training 2 — reshaped to training-only: stripped daily-care, added one-tap quick-log, today's-plan dashboard, day streak, progress bars (model kept) → SESSION_LOG.
+- Winston Training 2 — reshaped to training-only (stripped daily-care; one-tap quick-log, today's-plan dashboard, day streak, progress bars; age in months+days); **first deploy to GitHub Pages** (set `origin`, force-pushed `main`) → SESSION_LOG.
 
 ---
 
 ## Next up (prioritized)
 
-1. **Give the project a GitHub remote + deploy to GitHub Pages.** Highest leverage: enables backup,
-   sharing, and the live install URL the README describes. Ask the AI to set up the remote and Pages.
-2. **Service-worker cache versioning is manual (`winston-training-v11` in `sw.js`).** Decide whether to
-   automate the bump (e.g. derive it, or a tiny release step) so a deploy can't ship stale cached assets.
+1. **Deploy is a manual two-step: bump `sw.js` cache, then `git push origin main`.** The remote + Pages
+   now exist (done session 2). Highest remaining leverage: a tiny release step that bumps the cache and
+   pushes in one action, so a deploy can't ship stale cached assets or a forgotten push.
 3. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
    If this is ever reused for another dog, factor these into one config spot.
 4. **No automated tests** for the progression engine (the 3-D rules, Not started → Mastered). A few unit
@@ -57,8 +60,9 @@ worker cache is at `winston-training-v12`, **bumped by hand** on each release (`
 
 ## Open Decisions
 
-- **Remote or local-only?** Deploying to GitHub Pages means a public repo. Decide what (if anything)
-  stays private before pushing. (Firebase web-config values are safe to commit — see `README.md`.)
+- _(None open.)_ The **remote-or-local-only** question is resolved → **remote**: the project is a public
+  GitHub repo deployed to Pages (session 2). Firebase web-config is safe to commit (see `README.md`); no
+  secrets are in the tree.
 
 ---
 
