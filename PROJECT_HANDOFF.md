@@ -1,7 +1,6 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — Winston Training 1: IN-FLIGHT (stub). Written by this automated bosun boot ritual (an agent write head), NOT by the operator.
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 1 | author=agent-boot | opened=2026-11-29T11:35:39-05:00
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 1 | author=agent-boot | opened=2026-11-29T11:35:39-05:00 | state=committing
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -32,7 +31,7 @@ intended deploy target is GitHub Pages. Service worker cache is at `winston-trai
 **bumped by hand** on each release (`sw.js`).
 
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
-- _(none yet — replace this line with the first closed session's cross-reference.)_
+- Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
 
 ---
 
