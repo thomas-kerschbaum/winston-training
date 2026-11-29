@@ -264,8 +264,13 @@ function ageString() {
   const birth = new Date(BIRTHDATE.getFullYear(), BIRTHDATE.getMonth(), BIRTHDATE.getDate());
   const ms = today - birth;
   const totalDays = Math.floor(ms / 86400000);
-  if (totalDays < 0) return { weeks: 0, days: 0, totalDays: 0, future: true };
-  return { weeks: Math.floor(totalDays / 7), days: totalDays % 7, totalDays, future: false };
+  if (totalDays < 0) return { months: 0, days: 0, totalDays: 0, future: true };
+  // Calendar months + remaining days.
+  let months = (today.getFullYear() - birth.getFullYear()) * 12 + (today.getMonth() - birth.getMonth());
+  if (today.getDate() < birth.getDate()) months--;
+  const anchor = new Date(birth.getFullYear(), birth.getMonth() + months, birth.getDate());
+  const days = Math.floor((today - anchor) / 86400000);
+  return { months, days, totalDays, future: false };
 }
 
 function fmtDate(ts) {
@@ -424,10 +429,10 @@ function renderDashboard() {
   const a = ageString();
   const ageMain = a.future
     ? 'Coming soon!'
-    : `${a.weeks} week${a.weeks === 1 ? '' : 's'}, ${a.days} day${a.days === 1 ? '' : 's'}`;
+    : `${a.months} month${a.months === 1 ? '' : 's'}, ${a.days} day${a.days === 1 ? '' : 's'}`;
   const ageSub = a.future
     ? `Born ${BIRTHDATE.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}`
-    : `${a.totalDays} days old · born ${BIRTHDATE.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+    : `Born ${BIRTHDATE.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
   const suggestions = getSuggestions();
   const sessionCount = state.sessions.length;
