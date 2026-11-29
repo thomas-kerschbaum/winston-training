@@ -1,28 +1,28 @@
 # Winston Training 🐾
 
-A mobile-first puppy training tracker built as an installable **Progressive Web App (PWA)**.
+A mobile-first puppy **training** tracker built as an installable **Progressive Web App (PWA)**.
 Pure HTML/CSS/JavaScript — no build step, no dependencies, no backend. All data is stored
 locally on your phone via `localStorage`, so it works offline and persists between sessions.
+It's built around one idea: **logging a rep should take one tap**, because training happens in
+short, spontaneous moments.
 
 ## Features
 
 - **Age tracker** — live "weeks + days" widget on the dashboard (Winston's birthday: May 15, 2026).
-- **Training journal** — timestamped sessions. Log multiple skills per session, each with its own
-  reinforcing tool, reflection, and the **3 D's** (Duration / Distance / Distraction). Checking a D
-  reveals a note box for extra reflection.
+- **Today's training plan** — the dashboard leads with up to 3 skills to work on, chosen by priority
+  and status. Each has a big **✓ Trained** button that logs a session in a single tap (no forms), so
+  the app tells you *what to do* and recording never gets in the way.
+- **Day streak** — counts consecutive days you've trained at all, to build the daily habit.
+- **Optional detail (the 3 D's)** — tap **＋ detail** (or "Log with detail") to open the full form:
+  reinforcing tool, reflection, and the **3 D's** (Duration / Distance / Distraction) with per-D notes.
+  Detail is always optional — the one-tap log is the default.
 - **Skill list** — five stages: Not started → Introduced → In process → Learned → Mastered.
   Add skills with a title, description, and training plan. Each skill tracks how many times it's been trained.
-- **Smart suggestions** — up to 3 skills recommended per visit, weighted by priority and status.
-  Top unmastered skills surface consistently; mastered skills appear only occasionally (to keep them sharp).
+- **Visible progress** — plan rows and the skill list show a progress bar toward the next stage, so the
+  path to Mastered isn't an invisible grind.
 - **Automatic progression + celebrations** — status advances as you train, with a confetti animation at each level-up.
-
-- **Daily care (Record data / View data)** — track potty schedule and crate/park time:
-  - **Potty:** one-tap buttons for Pee, Poop, Pee (inside = accident), Poop (inside = accident); each is timestamped automatically. Color-coded (pee = yellow, poop = brown, indoor accidents = orange/red).
-  - **Timers:** tap Crate or Park to start, tap again to stop; the elapsed time is stored, so it keeps counting even if the app is closed.
-  - **Manual entry/edit:** any of the six data points can be added or edited after the fact.
-  - **Accident-free streak:** counts successful (outside) potties in a row since the last accident — shown on the Record screen and in the Bathroom stats. Resets automatically when an indoor accident is logged. Also tracks the **personal best** (longest clean streak ever) and flags a "🏅 New personal best!" when the current streak ties the record.
-  - **Bathroom analysis:** a 24-hour scatter of when he went, an hourly heatmap, and totals for potties / accidents / accident rate — over Today, Week, Month, 3/6-month, Year, or a custom date range.
-  - **Crate & Park analysis:** total time and average-per-day across the same time windows.
+- **Training journal** — every session is timestamped and kept in **Past sessions**, quick-logs and
+  detailed logs alike.
 
 ### How a skill progresses
 

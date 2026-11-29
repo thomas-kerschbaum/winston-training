@@ -34,6 +34,24 @@ Entry shape:
 
 <!-- Newest entry goes directly below this line. -->
 
+## Winston Training 2 — reshape to training-only — IN-FLIGHT
+
+**Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
+
+WRITE AUTHORITY — Winston Training 2: IN-FLIGHT (stub) — reshape the app (strip potty/daily-care, streamline to training-only, rethink training organization/recording).
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened=2026-11-29T11:47:18-05:00
+
+**Boot.** Session 1 CLOSED (unmerged, branch `winston-training-1`); no active head, no foreign stub, no remote, clean tree. Minted 2; branch `winston-training-2` cut from `winston-training-1` tip.
+
+**Design (operator-aligned).** Mandate via 3 questions: v1 adoption suffered on all four fronts (logging too heavy, no plan, not rewarding, didn't fit real life); scope = **cut friction, keep model**; the 3 D's + 5-stage progression **kept**. So: keep skills/stages/3-D/progression rules exactly; overhaul *recording* and *organization* only.
+
+**Work (committed).** Reshaped to **training-only**:
+- **Stripped daily-care** (potty + crate/park): removed the `record`/`viewData`/`pottyEdit`/`durationEdit` views, all potty/streak/timer/bathroom/heatmap logic + constants, the live ticker, and `state.potty`/`state.durations` (dropped from `localStorage` on load — soft migration, still `version: 1`). Pruned sync (`uploadLocalToRoom`/`applyRoomSnapshot`/`remote`) and the matching CSS; `"Potty training"` removed from default skills.
+- **One-tap quick-log** (`quickLog`): the dashboard plan's primary action logs a session for one skill instantly, no required fields; `toast` + confetti + re-render. Detailed logging (reinforcer/reflection/3 D's) kept, reached via **＋ detail** / "Log with detail" — chosen up front rather than an after-log modal (deviation from the proposal's "expand after logging"; avoids double-counting, flagged to operator).
+- **Dashboard reorg**: suggestions → **"Today's training"** actionable plan (`planRowHtml`); added **day streak** (`trainingStreak`/`trainingStreakHtml`, consecutive days with ≥1 session) and per-row **progress bars** toward next stage.
+- **Shell**: `sw.js` cache `v10`→`v11`; `README.md` rewritten to training-only + one-tap framing.
+- **Verified** in the local preview (python http.server): fresh seed → dashboard plan renders; one-tap ✓ logs, fires "Introduced!" celebration, streak shows **1**, progress bar appears; ＋detail opens the full 3-D form preselected; Past sessions renders the no-D entry ("Reinforcer: —"). `node --check app.js` clean; no console errors. Commit on `winston-training-2`.
+
 ## Winston Training 1 — seed handoff & next steps — CLOSED 2026-11-29T11:40:34-05:00
 
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head · opened inside a Bosun tutorial.

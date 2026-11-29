@@ -1,5 +1,5 @@
 // Winston Training — service worker (offline app-shell caching)
-const CACHE = 'winston-training-v10';
+const CACHE = 'winston-training-v11';
 const ASSETS = [
   './',
   './index.html',

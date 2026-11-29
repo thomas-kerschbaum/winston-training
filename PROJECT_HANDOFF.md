@@ -1,6 +1,7 @@
 # Project Handoff — Winston Training
 
-<!-- WRITE AUTHORITY — Winston Training 1: no active head. -->
+WRITE AUTHORITY — Winston Training 2: IN-FLIGHT (stub) — reshape the app (strip potty/daily-care, streamline to training-only, rethink training organization/recording). Written by this automated bosun boot ritual (an agent write head), NOT by the operator.
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 2 | author=agent-boot | opened=2026-11-29T11:47:18-05:00
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -22,16 +23,18 @@ reconciliation work and pointers. A ruling constrains but never replaces a speci
 
 ## Current State
 
-Winston Training is a **working, shipped-quality PWA** — a mobile-first puppy training tracker (training
-journal, skill-progression engine, daily care / potty + crate/park tracking, analytics). Pure
-HTML/CSS/JS, no build step, offline-first via `localStorage`, with **optional** Firebase Realtime
-Database sync for a shared multi-device log. The app is feature-complete per `README.md`; this session
-adopted it into Bosun and recorded forward state. **No Git remote yet** — local `main` only; the
-intended deploy target is GitHub Pages. Service worker cache is at `winston-training-v10` and is
-**bumped by hand** on each release (`sw.js`).
+Winston Training is a **working, shipped-quality PWA** — a mobile-first puppy **training** tracker
+(today's-plan dashboard, one-tap quick-log, skill-progression engine with the 3 D's, day streak,
+visible progress bars, journal). Pure HTML/CSS/JS, no build step, offline-first via `localStorage`,
+with **optional** Firebase Realtime Database sync for a shared multi-device log. **As of session 2 the
+app is training-only** — all daily-care (potty + crate/park timers, bathroom/crate analytics) was
+stripped; legacy `potty`/`durations` fields are dropped from `localStorage` on load (no version bump,
+still `version: 1`). **No Git remote yet** — local `main` only; deploy target is GitHub Pages. Service
+worker cache is at `winston-training-v11`, **bumped by hand** on each release (`sw.js`).
 
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
 - Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
+- Winston Training 2 — reshaped to training-only: stripped daily-care, added one-tap quick-log, today's-plan dashboard, day streak, progress bars (model kept) → SESSION_LOG.
 
 ---
 
@@ -39,7 +42,7 @@ intended deploy target is GitHub Pages. Service worker cache is at `winston-trai
 
 1. **Give the project a GitHub remote + deploy to GitHub Pages.** Highest leverage: enables backup,
    sharing, and the live install URL the README describes. Ask the AI to set up the remote and Pages.
-2. **Service-worker cache versioning is manual (`winston-training-v10` in `sw.js`).** Decide whether to
+2. **Service-worker cache versioning is manual (`winston-training-v11` in `sw.js`).** Decide whether to
    automate the bump (e.g. derive it, or a tiny release step) so a deploy can't ship stale cached assets.
 3. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
    If this is ever reused for another dog, factor these into one config spot.
