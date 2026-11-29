@@ -1,6 +1,6 @@
 # Project Handoff — Winston Training
 
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 1 | author=agent-boot | opened=2026-11-29T11:35:39-05:00 | state=committing
+<!-- WRITE AUTHORITY — Winston Training 1: no active head. -->
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.

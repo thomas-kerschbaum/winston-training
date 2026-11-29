@@ -36,8 +36,6 @@ Entry shape:
 
 ## Winston Training 1 — seed handoff & next steps — CLOSED 2026-11-29T11:40:34-05:00
 
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 1 | author=agent-boot | opened=2026-11-29T11:35:39-05:00 | state=committing
-
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head · opened inside a Bosun tutorial.
 
 **Boot.** Fresh project, adopted this chat (commit db700cb). No prior sessions, no remote, no foreign IN-FLIGHT stub, no inbox items. Branch `winston-training-1` cut from `main`.
