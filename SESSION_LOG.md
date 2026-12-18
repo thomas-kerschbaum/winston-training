@@ -42,6 +42,25 @@ BOSUN-INFLIGHT-STUB v1 | session=Winston Training 3 | author=agent-boot | opened
 
 **Boot.** Clean reconciliation: `origin` in sync (`main...origin/main` 0/0), no open PRs, no inbox arrivals (only `inbox/README.md`), no foreign IN-FLIGHT stub, no active rulings, no lanes. Winston Training 2 CLOSED (merged to `main`, deployed to Pages). Minted 3; branch `winston-training-3` cut from `main`.
 
+**Design (operator mandate).** Rebuild the app around a **notification-driven weekly training cadence** — the operator discovered iOS 16.4+ home-screen PWAs can receive push. Goal: training with *purpose, not spontaneity*. Flow: set a weekly plan (focus skills + time budget + specific scheduled slots) → get nagged to make the plan (chosen day/time, re-nag every few hours until done) → get nagged at each slot (every few minutes until the session is started) → timed start/stop sessions that report duration (per session + rolling totals). Reminder structure adjustable in-app; calendar integration only if free.
+
+**Key constraint (researched, confirmed current Dec 2026).** iOS has **no** on-device notification scheduling for web/PWA (Notification Triggers never shipped; no Background Sync / Periodic Sync). Any *while-closed* reminder therefore **requires a server** to send Web Push at the right moment. Spec: [`specs/training-cadence.md`](specs/training-cadence.md). Delivered as two stages so the "no backend" anchor break is isolated to Stage 2.
+
+**Work — Stage 1 (committed `643f90a`; verified in local preview, no console errors).** Weekly planning + timed sessions, all client-side:
+- Data model **v1→v2 soft migration** (`load()`): adds `plans:{}`, `notify:{}`, `live:null`; backfills existing sessions with `startedAt/endedAt/durationMin/slotId`. No data loss (verified across reload).
+- **Weekly plan** view: focus skills, a weekly time budget, and scheduled **slots** (skill(s) + specific datetime). ISO-8601 week keys (`weekKey`/`weekBounds`); "Set plan" commits (`committedAt`). Plans sync via the family room; `notify` stays per-device.
+- **Timed sessions**: `startLive`/live ticker/`finishLive`; Stop & log prefills the slot's skills, records duration, marks the slot done, fires the existing progression celebrations. Dashboard shows a live banner, week + 7-day totals, and today's due/upcoming slots. Verified end-to-end (plan → due "Now" slot → timed start, clock ticked → stop & log → "⏱ 1 min", slot 1/1, Sit/Leash → Introduced).
+- **Reminders** settings UI (plan day/time, re-nag hours, slot re-nag minutes); one-way **`.ics` export** (no-cost calendar hook — OD resolved: export, not live integration). SW cache `v12`→`v13`.
+
+**Work — Stage 2 (committed `857e7ee`; code-complete, client-verified, NOT deployed/device-tested).** The push backend + wiring:
+- **OD-1 resolved → Cloudflare Workers** (free 1-min cron, no card; operator chose it over alternatives). `worker/`: reads each room's plan + per-device settings from Firebase RTDB via a **service-account OAuth token** (RS256 JWT → token → REST); computes due planning + slot nudges in the device's timezone with a re-nag throttle; sends standards **Web Push** (VAPID ES256 + RFC 8291/8188 aes128gcm) written in pure Web Crypto (**no dependencies**, keeping deploy clean); auto-removes dead (404/410) subs. `GET /run?key=` test trigger.
+- **Client** (`app.js`): stable device id, `pushManager.subscribe`, writes subscription + settings to `rooms/<room>/subscriptions/<deviceId>`; refresh on settings change, unsubscribe on disable, auto-resubscribe on room connect. **Reminders now require a family code** (OD-2 confirmed) — clear in-app gate (verified: toggling on without a room shows the prompt). Notification-tap deep links (`?slot=`/`?plan=`) handled on boot.
+- **SW** (`sw.js`): `push` + `notificationclick` handlers; cache `v13`→`v14`.
+- VAPID keypair generated: public committed (`app.js`, `wrangler.toml`); private + trigger key gitignored (`worker/.vapid.local.json`, `.dev.vars`). `node --check` clean on worker/app/sw.
+- **Anchor amended (OD-4):** "no backend" now allows the *optional, out-of-band* push Worker — the app still degrades cleanly without it. Recorded in the handoff anchors + Open Decisions; whether it becomes a `PROJECT_RULINGS.md` ruling is left open.
+
+**Not yet done (operator steps):** deploy the Worker (Cloudflare login, Firebase service-account key, 3 secrets, `wrangler deploy` — guide in `worker/README.md`) and confirm a push lands on an installed iPhone PWA; then `fully close mp` to ship Stages 1–2 to `main`/Pages (`v14`). Known Stage-2 simplifications (spec §11): Sunday-based planDay vs ISO weekKey; DST-naive day math; `uploadLocalToRoom` (backup import) overwrites room `subscriptions`.
+
 ## Winston Training 2 — reshape to training-only — CLOSED 2026-11-29T13:34:07-05:00
 
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
