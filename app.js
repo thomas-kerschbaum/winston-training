@@ -39,6 +39,10 @@ const INPROCESS_AT = 3;      // train count that promotes introduced -> in-proce
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+// Public VAPID key for Web Push (Stage 2). Must match the push Worker's VAPID_PUBLIC.
+// Not a secret — this is the application-server *public* key.
+const PUSH_VAPID_PUBLIC = 'BJAcZygVPYE0RSoTuwGYzGTgXFfPINMamf9fqNX5GnviMXuLTjXYmX7_Ni4_ycO5EPKTyFg0vWOM1lQxfGhO3TQ';
+
 // Notification settings defaults. Delivery (while the app is closed) is Stage 2;
 // Stage 1 stores these and surfaces due items while the app is open.
 function defaultNotify() {
@@ -226,6 +230,7 @@ async function connectRoom(room, opts) {
     (err) => setSyncStatus('error', 'Sync error: ' + err.message));
   SYNC.connected = true;
   setSyncStatus('connected');
+  maybeAutoSubscribe();
 }
 
 function disconnectRoom() {
@@ -268,6 +273,77 @@ const remote = {
 function genRoomCode() {
   const grp = () => Math.random().toString(36).slice(2, 6);
   return 'winston-' + grp() + '-' + grp() + '-' + grp();
+}
+
+/* ---------------------------------------------------- push notifications
+   Stage 2: register a Web Push subscription and write it (with this device's
+   reminder settings) to the family room. The Cloudflare Worker reads these and
+   sends the actual pushes. Requires an active room (the server needs a shared
+   place to read the schedule and store the subscription).                    */
+
+function pushSupported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+}
+
+function deviceId() {
+  let id = localStorage.getItem('winston-device');
+  if (!id) { id = uid() + uid(); localStorage.setItem('winston-device', id); }
+  return id;
+}
+
+function urlB64ToU8(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const s = (b64 + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(s);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function notifyForPush() {
+  const n = state.notify;
+  return { enabled: n.enabled, planDay: n.planDay, planTime: n.planTime, planRenagHours: n.planRenagHours, slotRenagMin: n.slotRenagMin, tz: n.tz };
+}
+
+function writeSubscription(sub) {
+  if (!SYNC.connected || !SYNC.roomRef) return Promise.resolve();
+  return SYNC.roomRef.child('subscriptions/' + deviceId()).set({
+    subscription: sub.toJSON(),
+    notify: notifyForPush(),
+    updatedAt: Date.now(),
+  });
+}
+
+// Subscribe this device (needs permission granted + a room). Returns the subscription.
+async function subscribePush() {
+  if (!pushSupported()) throw new Error('unsupported');
+  if (!SYNC.connected || !SYNC.roomRef) throw new Error('no-room');
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToU8(PUSH_VAPID_PUBLIC) });
+  }
+  await writeSubscription(sub);
+  return sub;
+}
+
+// Push the latest reminder settings to an existing subscription record (no-op if none).
+async function refreshSubscription() {
+  if (!pushSupported() || !SYNC.connected) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await writeSubscription(sub);
+  } catch (e) { /* best-effort */ }
+}
+
+async function unsubscribePush() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch (e) { /* ignore */ }
+  if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('subscriptions/' + deviceId()).remove();
 }
 
 function updateSyncBadge() {
@@ -1632,6 +1708,8 @@ function notifPerm() {
 function renderNotify() {
   const n = state.notify;
   const perm = notifPerm();
+  const connected = SYNC.connected;
+  const supported = pushSupported();
   const dayOpts = DAY_NAMES.map((d, i) => `<option value="${i}" ${n.planDay === i ? 'selected' : ''}>${d}</option>`).join('');
 
   app.innerHTML = `
@@ -1641,12 +1719,17 @@ function renderNotify() {
       <div class="row-between"><h2>Notifications</h2>
         <label class="switch"><input type="checkbox" id="notifEnabled" ${n.enabled ? 'checked' : ''}><span class="slider"></span></label>
       </div>
-      <p class="muted small" style="margin:6px 0 10px">Get nudged to make your weekly plan and to train at the times you scheduled.</p>
+      <p class="muted small" style="margin:6px 0 10px">Get nudged to make your weekly plan and to train at the times you scheduled — even when the app is closed.</p>
       <div class="row-between">
         <span class="small">Permission</span><span class="pill ${perm.cls}">${perm.txt}</span>
       </div>
       ${perm.can ? `<button class="btn btn-sm mt" data-act="request-perm">Enable notifications on this device</button>` : ''}
-      <p class="hintline" style="margin-top:10px">⚠︎ Delivery while the app is closed is coming in the next update (it needs the shared “family code” and a small server). For now these settings are saved and due items show here in the app.</p>
+      ${!supported ? `<p class="hintline" style="margin-top:10px">On iPhone: tap Share → <strong>Add to Home Screen</strong>, open the app from there, then enable notifications. Push doesn’t work in a normal browser tab on iOS.</p>` : ''}
+      ${n.enabled && !connected ? `<div style="margin-top:10px;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--amber-soft)">
+        <p class="small" style="margin:0 0 8px"><strong>Reminders need a family code.</strong> The reminder server reads your plan from your shared log, so turn on sync with a family code — a private one is fine; nothing is shared with anyone else.</p>
+        <button class="btn btn-sm" data-act="go-sync-setup">Set up a family code</button>
+      </div>` : ''}
+      ${n.enabled && connected && perm.cls === 'sync-on' ? `<p class="hintline" style="margin-top:10px">✓ Reminders active on this device — they’ll arrive even when the app is closed.</p>` : ''}
     </div>
 
     <div class="card">
@@ -1680,12 +1763,25 @@ function renderNotify() {
 
 function bindNotify() {
   const n = state.notify;
-  const saveNotify = () => { save(); };
 
   const enabled = document.getElementById('notifEnabled');
-  if (enabled) enabled.addEventListener('change', () => { n.enabled = enabled.checked; saveNotify(); });
+  if (enabled) enabled.addEventListener('change', () => {
+    n.enabled = enabled.checked;
+    save();
+    if (n.enabled) {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        subscribePush().then(() => { toast('Reminders on ✓'); renderNotify(); })
+          .catch(() => renderNotify());
+      } else {
+        renderNotify(); // surfaces the permission button / family-code prompt
+      }
+    } else {
+      unsubscribePush();
+      renderNotify();
+    }
+  });
 
-  const bindVal = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('change', () => { fn(el.value); saveNotify(); }); };
+  const bindVal = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('change', () => { fn(el.value); save(); refreshSubscription(); }); };
   bindVal('planDay', (v) => { n.planDay = parseInt(v, 10) || 0; });
   bindVal('planTime', (v) => { if (v) n.planTime = v; });
   bindVal('planRenag', (v) => { const x = parseInt(v, 10); n.planRenagHours = isNaN(x) ? 2 : Math.max(1, x); });
@@ -1696,19 +1792,35 @@ function bindNotify() {
     el.addEventListener('click', () => {
       if (act === 'back') go('dashboard');
       else if (act === 'request-perm') requestNotifPerm();
+      else if (act === 'go-sync-setup') go('sync');
     });
   });
 }
 
 function requestNotifPerm() {
-  if (typeof Notification === 'undefined') { alert('This browser doesn’t support notifications. On iPhone, add the app to your Home Screen first.'); return; }
+  if (typeof Notification === 'undefined') { alert('This browser doesn’t support notifications. On iPhone, add the app to your Home Screen (Share → Add to Home Screen) and open it from there first.'); return; }
   Notification.requestPermission().then((p) => {
     state.notify.permission = p;
-    if (p === 'granted') { state.notify.enabled = true; toast('Notifications enabled ✓'); }
-    else if (p === 'denied') { toast('Notifications blocked'); }
-    save();
-    renderNotify();
+    if (p === 'granted') {
+      state.notify.enabled = true;
+      save();
+      subscribePush()
+        .then(() => { toast('Notifications enabled ✓'); renderNotify(); })
+        .catch((e) => { if (e.message === 'no-room') toast('Now set a family code'); renderNotify(); });
+    } else {
+      if (p === 'denied') toast('Notifications blocked');
+      save();
+      renderNotify();
+    }
   }).catch(() => {});
+}
+
+// After connecting a room, resume push if reminders were already on + granted.
+function maybeAutoSubscribe() {
+  if (state.notify && state.notify.enabled && pushSupported()
+      && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    subscribePush().catch(() => {});
+  }
 }
 
 /* ---- toast ---- */
@@ -1997,5 +2109,13 @@ function bindBackAnd(map) {
 
 /* --------------------------------------------------------------- boot */
 
-render();
-initSync();
+(function boot() {
+  try {
+    const p = new URLSearchParams(location.search);
+    if (p.get('plan')) currentView = { name: 'plan' };
+    else if (p.get('slot')) currentView = { name: 'dashboard' }; // the due slot surfaces on the dashboard
+    if (p.get('plan') || p.get('slot')) history.replaceState({}, '', location.pathname);
+  } catch (e) { /* ignore */ }
+  render();
+  initSync();
+})();

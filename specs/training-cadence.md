@@ -2,7 +2,7 @@
 
 <!-- BOSUN-SPEC v1 | id=training-cadence | disposition=stage1-accepted | evidence=stage1-implemented -->
 
-**Status:** Stage 1 **accepted & implemented** (session 3; verified in local preview, uncommitted→committed on `winston-training-3`). Stage 2 (push delivery) proposed — awaiting OD-1. **Owner:** operator + write head.
+**Status:** Stage 1 **accepted & implemented** (session 3; committed on `winston-training-3`). Stage 2 (push delivery) **code-complete** on Cloudflare Workers (OD-1), session 3 — client/SW verified in preview; **not yet deployed or tested on device** (needs the operator's Cloudflare + Firebase service-account setup). **Owner:** operator + write head.
 **Supersedes:** nothing. **Touches architectural anchor:** *No backend* — not yet (Stage 1 stays inside it; the break is Stage 2 only, see §7, §9 OD-1).
 
 ---
@@ -116,10 +116,22 @@ read time: this-session minutes, rolling 7-day total, per-skill time.
 Web Push subscription and write it under the family room in RTDB. The service worker (`sw.js`) gains a
 `push` handler (show notification) and `notificationclick` handler (focus/►deep-link the slot).
 
-**Server (scheduled worker):** every minute — read each room's `plans` + `notify` + subscriptions from
-RTDB, compute due planning/slot nudges per §5.2, send the push, and write a per-target `lastSentAt` back
-to RTDB to throttle the re-nag. The app writing `committedAt` / `startedSessionId` back to RTDB is what
-**stops** the nag. This **reuses the existing Firebase RTDB** as the shared schedule + throttle store.
+**Server (scheduled worker) — Cloudflare Workers (OD-1):** a Worker with a 1-minute Cron Trigger. Every
+minute — read each room's `plans` + `notify` + subscriptions from RTDB, compute due planning/slot nudges
+per §5.2, send the push, and write a per-target `lastSentAt` back to RTDB to throttle the re-nag. The app
+writing `committedAt` / `startedSessionId` back to RTDB is what **stops** the nag. This **reuses the
+existing Firebase RTDB** as the shared schedule + throttle store.
+
+**Worker ↔ Firebase auth:** the RTDB rules require `auth != null`, which a server can't satisfy anonymously.
+The Worker authenticates with a **Google service-account** key (project `winston-training-4dd64`): it signs
+a JWT via Web Crypto, exchanges it for an OAuth access token, and calls the RTDB REST API with admin
+access. The service-account JSON and the **VAPID private key** are stored as Worker **secrets**; the VAPID
+**public key** ships in the client. (Operator-supplied setup — see §12.)
+
+**Split of work:** the write head writes all code (Worker + `wrangler` config, client subscription flow,
+`sw.js` push/`notificationclick` handlers, RTDB schema, deploy guide) and generates the VAPID keypair. The
+**operator** creates the free Cloudflare account, creates a Firebase service-account key, pastes the two
+secrets, and runs the deploy — I provide exact copy-paste steps.
 
 **Constraint — notifications require sync on.** Because the server must read the schedule and know the
 device, enabling notifications requires a **family code** (the existing sync room). A single-device family
@@ -149,8 +161,9 @@ is free and in scope; live Google/Apple API sync needs OAuth + backend upkeep �
 
 ## 9. Open decisions
 
-- **OD-1 — backend choice (A vs B).** Owner: operator. *Recommendation:* **A** (reuse Firebase) unless you
-  don't want a card on the Blaze plan at ~$0 spend, in which case **B**. Return occasion: before Stage 2.
+- **OD-1 — RESOLVED (session 3): Cloudflare Workers (option B).** No card required; a Worker cron reads
+  Firebase RTDB (service-account auth) and sends VAPID Web Push. Chosen over Firebase/Blaze to avoid a card
+  on file. Firebase RTDB is still reused as the data store.
 - **OD-2 — notifications require a family code (sync on).** Owner: operator. Confirm acceptable, or we drop
   "while-closed" reminders for local-only devices. Return: before Stage 2 client work.
 - **OD-3 — quick-log vs timed session.** Keep both (instant "✓ Trained" *and* Start/Stop detail), or make
@@ -181,4 +194,14 @@ not click-tested); progression engine behaviour unchanged (celebrations fired co
 clean on `app.js`/`sw.js`; SW cache v12→v13. **Not yet:** `.ics` import into a real calendar app on
 device; notification permission on an installed iOS PWA (preview browser reported `denied`).
 
-**Stage 2 — unbuilt.** No backend, no client subscription, no server re-nag logic. Awaiting OD-1.
+**Stage 2 — code-complete, unverified end-to-end (session 3).** Built: the Cloudflare Worker
+(`worker/`, 1-min cron, Firebase service-account auth, tz-aware planning + slot nudges with re-nag
+throttle, VAPID + aes128gcm Web Push in pure Web Crypto); client push subscription + per-device settings
+write to `rooms/<room>/subscriptions/<deviceId>`; service-worker `push`/`notificationclick` handlers;
+deep-link on notification tap; "reminders require a family code" gate; VAPID keypair generated (public in
+`app.js`/`wrangler.toml`, private gitignored). **Verified:** client renders in preview, family-code gate
+works, no console errors; `node --check` clean on `worker/src/index.js`, `app.js`, `sw.js`; SW v13→v14.
+**Not yet verified (operator steps):** Worker deploy, secrets, and an actual push landing on an installed
+iOS PWA — see [`../worker/README.md`](../worker/README.md). Known simplifications: planning-nudge week
+uses a Sunday-based planDay against ISO `weekKey`; day arithmetic ignores DST shifts (±1h twice a year);
+`uploadLocalToRoom` (backup import) would overwrite the room's `subscriptions` (re-enable re-subscribes).
