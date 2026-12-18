@@ -1,5 +1,5 @@
-// Winston Training — service worker (offline app-shell caching)
-const CACHE = 'winston-training-v12';
+// Winston Training — service worker (offline app-shell caching + Web Push)
+const CACHE = 'winston-training-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -43,4 +43,37 @@ self.addEventListener('fetch', (e) => {
       caches.match(req).then((m) => m || (isNav ? caches.match('./index.html') : undefined))
     )
   );
+});
+
+// ---- Web Push (Stage 2) --------------------------------------------------
+// The push Worker sends an encrypted JSON payload { title, body, url, tag }.
+self.addEventListener('push', (e) => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (err) { data = { title: 'Winston Training', body: e.data ? e.data.text() : '' }; }
+  const title = data.title || 'Winston Training';
+  const options = {
+    body: data.body || '',
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    tag: data.tag || undefined,
+    renotify: !!data.tag,
+    data: { url: data.url || './' },
+  };
+  e.waitUntil(self.registration.showNotification(title, options));
+});
+
+// Tapping a notification focuses the app and deep-links to the slot / plan.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) {
+      if ('focus' in c) {
+        try { await c.navigate(url); } catch (x) { /* cross-scope or unsupported */ }
+        return c.focus();
+      }
+    }
+    if (self.clients.openWindow) return self.clients.openWindow(url);
+  })());
 });

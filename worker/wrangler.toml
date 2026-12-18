@@ -1,0 +1,20 @@
+# Winston Training — push reminder Worker
+# Deploy:  cd worker && npx wrangler deploy
+# Secrets (set once, not stored here):
+#   npx wrangler secret put FIREBASE_SA         # the service-account JSON (whole file)
+#   npx wrangler secret put VAPID_PRIVATE_JWK   # from worker/.vapid.local.json -> privateJwk
+#   npx wrangler secret put TRIGGER_KEY         # optional: enables GET /run?key=... for testing
+
+name = "winston-push"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[triggers]
+crons = ["* * * * *"]   # every minute
+
+[vars]
+FIREBASE_DB_URL = "https://winston-training-4dd64-default-rtdb.firebaseio.com"
+# Public VAPID key — safe to commit; must match PUSH_VAPID_PUBLIC in the app (app.js).
+VAPID_PUBLIC = "BJAcZygVPYE0RSoTuwGYzGTgXFfPINMamf9fqNX5GnviMXuLTjXYmX7_Ni4_ycO5EPKTyFg0vWOM1lQxfGhO3TQ"
+# VAPID "subject" — a contact URL or mailto sent to the push service. The app's own public URL is fine.
+VAPID_SUBJECT = "https://thomas-kerschbaum.github.io/winston-training/"

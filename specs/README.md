@@ -13,6 +13,7 @@ inert example is not an active specification. Do not load the entire specificati
 
 | Subject | Current entry | Consult when | Status |
 |---|---|---|---|
+| Training cadence: weekly planning, scheduled reminders, timed sessions | [`training-cadence.md`](training-cadence.md) | building the notification/planning/timed-session rebuild | Stage 1 implemented (session 3); Stage 2 pending OD-1 |
 | Specification authoring pattern | [`spec-unit.example.md`](spec-unit.example.md) | creating or restructuring a specification | inert example |
 
 For a small bounded change, amend the existing specification or write a compact single-file contract.

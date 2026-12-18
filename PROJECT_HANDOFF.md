@@ -1,6 +1,7 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — no active head. Winston Training 2 closed 2026-11-29T13:34:07-05:00 (see SESSION_LOG).
+WRITE AUTHORITY — Winston Training 3: IN-FLIGHT (stub). Written by this automated bosun boot ritual (an agent write head), NOT by the operator.
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 3 | author=agent-boot | opened=2026-12-17T23:46:24-05:00
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -35,23 +36,38 @@ force-pushed over the repo's old unrelated history (session 2 close). **Deploy =
 auto-rebuilds; the network-first SW picks up new assets on next online load). Service worker cache is at
 `winston-training-v12`, **bumped by hand** on each release (`sw.js`) — bump it before every deploy.
 
+**In progress — branch `winston-training-3` (session 3; committed on the branch, NOT merged to `main`, NOT
+pushed, NOT deployed):** the **training-cadence** feature — purposeful weekly training with reminders.
+Spec: [`specs/training-cadence.md`](specs/training-cadence.md). Stage 1 (`643f90a`): weekly plan + focus
+skills + time budget + scheduled slots; **timed start/stop sessions** with durations and week/7-day totals;
+reminders-settings UI; one-way `.ics` export; data model **v1→v2 soft migration** (no data loss); SW cache
+→ `v14`. Stage 2 (`857e7ee`): a **Cloudflare Worker** push backend (`worker/`) + client Web Push
+subscription + SW `push`/`notificationclick` handlers — code-complete, client-verified, **not deployed**.
+`main`/Pages still runs session 2's `v12` until an `mp` close; reminders only deliver after the operator
+deploys the Worker (`worker/README.md`).
+
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
 - Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
 - Winston Training 2 — reshaped to training-only (stripped daily-care; one-tap quick-log, today's-plan dashboard, day streak, progress bars; age in months+days); **first deploy to GitHub Pages** (set `origin`, force-pushed `main`) → SESSION_LOG.
+- Winston Training 3 — training-cadence rebuild: Stage 1 (weekly planning, timed sessions, reminders UI, `.ics`) + Stage 2 (Cloudflare push Worker, client subscription, SW handlers); on branch, unmerged/undeployed → SESSION_LOG.
 
 ---
 
 ## Next up (prioritized)
 
-1. **Deploy is a manual two-step: bump `sw.js` cache, then `git push origin main`.** The remote + Pages
-   now exist (done session 2). Highest remaining leverage: a tiny release step that bumps the cache and
-   pushes in one action, so a deploy can't ship stale cached assets or a forgotten push.
+1. **Deploy the push Worker (operator step) + test on device.** Follow [`worker/README.md`](worker/README.md):
+   Cloudflare login, Firebase service-account key, three secrets, `wrangler deploy`. Then on an installed
+   iPhone PWA, enable reminders (needs a family code) and confirm a push actually lands. This is the only
+   way to verify Stage 2 end-to-end.
+2. **Ship Stage 1+2 to the family** via `fully close mp` (merges `winston-training-3` → `main`, pushes;
+   Pages redeploys `v14`). Reminders won't fire until the Worker is also deployed, but the planning +
+   timed-session UX works without it.
 3. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
    If this is ever reused for another dog, factor these into one config spot.
-4. **No automated tests** for the progression engine (the 3-D rules, Not started → Mastered). A few unit
-   checks around `app.js`'s progression logic would make future edits safe.
-5. **Data model is `version: 1`** with no migration path. Note a plan before any schema change so existing
-   `localStorage` logs aren't lost.
+4. **No automated tests** for the progression engine or the new planning/timing/Worker logic. A few unit
+   checks (progression rules; `weekKey`; the Worker's nudge/tz logic) would make future edits safe.
+5. **Stage-2 polish** (deferred, in spec §11): planning-nudge week is Sunday-based vs ISO `weekKey`; day
+   math ignores DST; `uploadLocalToRoom` (backup import) overwrites room `subscriptions`.
 
 > These are forward opens, not decisions made. Promote one to a spec in `specs/` before building it.
 
@@ -59,16 +75,26 @@ auto-rebuilds; the network-first SW picks up new assets on next online load). Se
 
 ## Open Decisions
 
-- _(None open.)_ The **remote-or-local-only** question is resolved → **remote**: the project is a public
-  GitHub repo deployed to Pages (session 2). Firebase web-config is safe to commit (see `README.md`); no
-  secrets are in the tree.
+Remote-or-local-only is resolved → **remote** (public GitHub repo deployed to Pages, session 2; Firebase
+web-config is safe to commit, no secrets in the tree). Training-cadence decisions (full text in
+[`specs/training-cadence.md §9`](specs/training-cadence.md)):
+
+- **OD-1 push backend — RESOLVED (session 3): Cloudflare Workers** (free cron, no card). Built in `worker/`.
+- **OD-2 — confirmed:** reminders **require a family code** (the server needs a shared place to read the
+  plan). Enforced in the Reminders UI.
+- **OD-3 — default kept:** both logging paths (quick-log + timed start/stop) stay; timing is optional.
+- **OD-4 — open:** the "no backend" anchor is now relaxed for the *optional* push Worker. Decide whether
+  this warrants a `PROJECT_RULINGS.md` ruling or stays a spec-local anchor amendment (below).
 
 ---
 
 ## Key Architectural Anchors (do not violate)
 
-- **No build step, no dependencies, no backend.** Pure static files served as-is; keep it installable
-  and offline-first. Don't introduce a bundler or framework without an explicit decision.
+- **No build step, no dependencies, no backend — for the app itself.** The PWA stays pure static files,
+  installable and offline-first; no bundler or framework without an explicit decision. **Amended session 3
+  (OD-4):** one *optional, out-of-band* server is now allowed — the `worker/` Cloudflare Worker that sends
+  Web Push — because iOS cannot fire while-closed notifications without one. It is a separate deploy, has
+  no dependencies baked into the app, and the app degrades cleanly without it (reminders just don't fire).
 - **All user data lives in the browser (`localStorage`), optionally mirrored to Firebase.** Offline must
   keep working; the cache is only a fallback (network-first for navigations, per `sw.js`).
 - **The "family code" is the access key** for Firebase sync — treat it like a password; never log or

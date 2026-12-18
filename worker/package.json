@@ -1,0 +1,14 @@
+{
+  "name": "winston-push",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker that sends Winston Training reminder push notifications.",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev --test-scheduled",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^3.90.0"
+  }
+}
