@@ -36,6 +36,26 @@ const REINFORCERS = ['Treats', 'Toy', 'Praise', 'Affection', 'Playtime', 'Clicke
 const MASTERY_TARGET = 15;   // D-complete sessions after "learned" -> mastered
 const INPROCESS_AT = 3;      // train count that promotes introduced -> in-process
 
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// Notification settings defaults. Delivery (while the app is closed) is Stage 2;
+// Stage 1 stores these and surfaces due items while the app is open.
+function defaultNotify() {
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* older engines */ }
+  return {
+    enabled: false,
+    permission: 'default',   // mirror of Notification.permission
+    planDay: 0,              // Sunday
+    planTime: '18:00',       // local HH:MM
+    planRenagHours: 2,       // re-nag cadence until the week's plan is set
+    slotRenagMin: 5,         // re-nag cadence until a slot's session starts
+    subscription: null,      // Stage 2: FCM token / Web Push subscription
+    tz,
+  };
+}
+
 /* ---------------------------------------------------------------- storage */
 
 function uid() {
@@ -57,7 +77,7 @@ const DEFAULT_SKILLS = [
 function seedState() {
   const now = Date.now();
   return {
-    version: 1,
+    version: 2,
     skills: DEFAULT_SKILLS.map(([title, description, plan], i) => ({
       id: uid(),
       title,
@@ -71,6 +91,9 @@ function seedState() {
     })),
     sessions: [],             // newest handling done at read time
     suggestSeed: 0,
+    plans: {},                // weekKey -> Plan (see §4 of specs/training-cadence.md)
+    notify: defaultNotify(),
+    live: null,               // in-progress timed session: { startedAt, slotId, skillIds }
   };
 }
 
@@ -84,9 +107,22 @@ function load() {
     if (!parsed || !Array.isArray(parsed.skills)) return seedState();
     parsed.sessions = parsed.sessions || [];
     if (typeof parsed.suggestSeed !== 'number') parsed.suggestSeed = 0;
-    // v2: daily-care (potty + crate/park timers) removed — drop any legacy data.
+    // daily-care (potty + crate/park timers) removed — drop any legacy data.
     delete parsed.potty;
     delete parsed.durations;
+    // v2 soft migration: weekly plans, notification settings, session timing.
+    if (!parsed.plans || typeof parsed.plans !== 'object') parsed.plans = {};
+    parsed.notify = Object.assign(defaultNotify(), parsed.notify || {});
+    if (!('live' in parsed)) parsed.live = null;
+    parsed.sessions.forEach((s) => {
+      if (typeof s.startedAt !== 'number') s.startedAt = s.timestamp;
+      if (!('endedAt' in s)) s.endedAt = s.timestamp;
+      if (typeof s.durationMin !== 'number') {
+        s.durationMin = Math.max(0, Math.round(((s.endedAt || s.timestamp) - (s.startedAt || s.timestamp)) / 60000));
+      }
+      if (!('slotId' in s)) s.slotId = null;
+    });
+    parsed.version = 2;
     return parsed;
   } catch (e) {
     return seedState();
@@ -204,12 +240,13 @@ function disconnectRoom() {
 function uploadLocalToRoom() {
   const skills = {}; state.skills.forEach((s) => { skills[s.id] = s; });
   const sessions = {}; state.sessions.forEach((s) => { sessions[s.id] = s; });
-  return SYNC.roomRef.set({ skills, sessions, meta: { suggestSeed: state.suggestSeed } });
+  return SYNC.roomRef.set({ skills, sessions, plans: state.plans || {}, meta: { suggestSeed: state.suggestSeed } });
 }
 
 function applyRoomSnapshot(val) {
   state.skills = val.skills ? Object.values(val.skills) : [];
   state.sessions = val.sessions ? Object.values(val.sessions) : [];
+  state.plans = val.plans && typeof val.plans === 'object' ? val.plans : {};
   if (val.meta && typeof val.meta.suggestSeed === 'number') state.suggestSeed = val.meta.suggestSeed;
   save(); // refresh local offline cache (does not push back to cloud)
   // Avoid yanking the UI out from under an in-progress form.
@@ -224,6 +261,7 @@ const remote = {
   skillRemove(id) { if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('skills/' + id).remove(); },
   session(s) { if (SYNC.connected && SYNC.roomRef && s) SYNC.roomRef.child('sessions/' + s.id).set(s); },
   sessionRemove(id) { if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('sessions/' + id).remove(); },
+  plan(p) { if (SYNC.connected && SYNC.roomRef && p) SYNC.roomRef.child('plans/' + p.weekKey).set(p); },
   meta() { if (SYNC.connected && SYNC.roomRef) SYNC.roomRef.child('meta/suggestSeed').set(state.suggestSeed); },
 };
 
@@ -290,6 +328,128 @@ function hashSeed(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0) / 4294967295;
+}
+
+/* ------------------------------------------------ weekly plan + timing model */
+
+const MS_MIN = 60000;
+const MS_DAY = 86400000;
+
+// ISO-8601 year-week, e.g. "2026-W51". The Thursday of the week decides the year.
+function weekKey(ts) {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  const dow = (d.getDay() + 6) % 7;            // Mon=0 … Sun=6
+  d.setDate(d.getDate() - dow + 3);            // Thursday of this week
+  const firstThu = new Date(d.getFullYear(), 0, 4);
+  const firstDow = (firstThu.getDay() + 6) % 7;
+  firstThu.setDate(firstThu.getDate() - firstDow + 3);
+  const week = 1 + Math.round((d - firstThu) / (7 * MS_DAY));
+  return `${d.getFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+function currentWeekKey() { return weekKey(Date.now()); }
+
+// Monday 00:00 and the following Monday 00:00 for the week containing ts.
+function weekBounds(ts) {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  const dow = (d.getDay() + 6) % 7;
+  const start = new Date(d);
+  start.setDate(d.getDate() - dow);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 7);
+  return { start: start.getTime(), end: end.getTime() };
+}
+
+function getPlan(wk) { return state.plans[wk || currentWeekKey()] || null; }
+
+function ensurePlan(wk) {
+  wk = wk || currentWeekKey();
+  if (!state.plans[wk]) {
+    state.plans[wk] = { weekKey: wk, createdAt: Date.now(), committedAt: null, skillIds: [], timeBudgetMin: 0, slots: [] };
+  }
+  return state.plans[wk];
+}
+
+function savePlan(plan) {
+  state.plans[plan.weekKey] = plan;
+  save();
+  remote.plan(plan);
+}
+
+function slotById(id) {
+  for (const wk in state.plans) {
+    const slot = (state.plans[wk].slots || []).find((s) => s.id === id);
+    if (slot) return { slot, plan: state.plans[wk] };
+  }
+  return null;
+}
+
+// Minutes trained across sessions whose start falls in [from, to).
+function minutesBetween(from, to) {
+  return state.sessions.reduce((sum, s) => {
+    const t = s.startedAt || s.timestamp;
+    return (t >= from && t < to) ? sum + (s.durationMin || 0) : sum;
+  }, 0);
+}
+function minutesThisWeek() {
+  const { start, end } = weekBounds(Date.now());
+  return minutesBetween(start, end);
+}
+function minutesLast7Days() {
+  const now = Date.now();
+  return minutesBetween(now - 7 * MS_DAY, now + 1);
+}
+function fmtMinutes(min) {
+  min = Math.max(0, Math.round(min));
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+function fmtClock(ms) {
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60), s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+// <input type="datetime-local"> value <-> ms epoch (local time).
+function toLocalInput(ms) {
+  const d = new Date(ms); const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fromLocalInput(str) { const t = new Date(str).getTime(); return isNaN(t) ? null : t; }
+
+// "Dec 15 – 21" label for the week containing ts.
+function weekLabel(ts) {
+  const { start, end } = weekBounds(ts);
+  const a = new Date(start), b = new Date(end - MS_DAY);
+  const mo = (d) => d.toLocaleDateString(undefined, { month: 'short' });
+  return a.getMonth() === b.getMonth()
+    ? `${mo(a)} ${a.getDate()} – ${b.getDate()}`
+    : `${mo(a)} ${a.getDate()} – ${mo(b)} ${b.getDate()}`;
+}
+
+// Slots for the current week whose time has arrived and that aren't done/started yet.
+function dueSlots() {
+  const plan = getPlan();
+  if (!plan) return [];
+  const now = Date.now();
+  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+  const liveSlot = state.live && state.live.slotId;
+  return plan.slots
+    .filter((sl) => sl.status === 'scheduled' && !sl.startedSessionId && sl.id !== liveSlot
+      && sl.start <= now && sl.start >= startOfToday.getTime())
+    .sort((a, b) => a.start - b.start);
+}
+// Upcoming scheduled slots today (not yet due).
+function upcomingSlotsToday() {
+  const plan = getPlan();
+  if (!plan) return [];
+  const now = Date.now();
+  const endOfDay = new Date(); endOfDay.setHours(23, 59, 59, 999);
+  return plan.slots
+    .filter((sl) => sl.status === 'scheduled' && !sl.startedSessionId && sl.start > now && sl.start <= endOfDay.getTime())
+    .sort((a, b) => a.start - b.start);
 }
 
 /* ---------------------------------------------------------- suggestions */
@@ -371,6 +531,7 @@ function commitSession(session) {
 
   state.sessions.push(session);
   state.suggestSeed += 1; // freshen suggestions after each session
+  if (session.slotId) markSlotDone(session.slotId, session.id);
   save();
 
   // sync: push the new session, each affected skill, and the seed
@@ -379,6 +540,15 @@ function commitSession(session) {
   remote.meta();
 
   return { learnedCandidates, celebrations };
+}
+
+// Close out a planned slot once its session is logged.
+function markSlotDone(slotId, sessionId) {
+  const hit = slotById(slotId);
+  if (!hit) return;
+  hit.slot.startedSessionId = sessionId;
+  hit.slot.status = 'done';
+  savePlan(hit.plan);
 }
 
 function markLearned(skillId) {
@@ -405,13 +575,33 @@ function go(name, params) {
 
 function render() {
   const v = currentView.name;
-  if (v === 'dashboard') return renderDashboard();
-  if (v === 'newSession') return renderNewSession();
-  if (v === 'log') return renderLog();
-  if (v === 'skills') return renderSkills();
-  if (v === 'skillForm') return renderSkillForm(currentView.skillId);
-  if (v === 'sync') return renderSync();
-  return renderDashboard();
+  if (v === 'newSession') renderNewSession();
+  else if (v === 'log') renderLog();
+  else if (v === 'skills') renderSkills();
+  else if (v === 'skillForm') renderSkillForm(currentView.skillId);
+  else if (v === 'sync') renderSync();
+  else if (v === 'plan') renderPlan();
+  else if (v === 'slotForm') renderSlotForm(currentView);
+  else if (v === 'notify') renderNotify();
+  else renderDashboard();
+  syncLiveTicker();
+}
+
+/* live elapsed ticker — keeps the running clock current while a timed session runs */
+let liveTicker = null;
+function syncLiveTicker() {
+  const needed = !!state.live;
+  if (needed && !liveTicker) liveTicker = setInterval(updateLiveElapsed, 1000);
+  else if (!needed && liveTicker) { clearInterval(liveTicker); liveTicker = null; }
+  updateLiveElapsed();
+}
+function updateLiveElapsed() {
+  if (!state.live) return;
+  const ms = Date.now() - state.live.startedAt;
+  const dash = document.getElementById('dashLiveElapsed');
+  if (dash) dash.textContent = fmtClock(ms);
+  const ns = document.getElementById('nsElapsed');
+  if (ns) ns.textContent = fmtMinutes(Math.round(ms / MS_MIN));
 }
 
 function topbar(title, showBack, rightHtml) {
@@ -440,8 +630,12 @@ function renderDashboard() {
   const suggestHtml = suggestions.length ? suggestions.map(planRowHtml).join('')
     : `<p class="muted small" style="margin:8px 0 0">Add some skills and they’ll show up here as your daily plan.</p>`;
 
+  const weekMin = minutesThisWeek();
+
   app.innerHTML = `
     ${topbar(`${DOG_NAME}`, false, `<button class="back" data-act="go-sync" aria-label="Sync settings" style="font-size:18px">⚙️</button>`)}
+
+    ${liveBannerHtml()}
 
     <div class="card age-widget">
       <div class="paw-badge"><img src="winston.png" alt="${esc(DOG_NAME)}" onerror="this.parentNode.textContent='🐾'"></div>
@@ -455,18 +649,25 @@ function renderDashboard() {
 
     ${trainingStreakHtml()}
 
+    ${weekPlanCardHtml()}
+
+    ${slotsTodayHtml()}
+
     <div class="section-label">Today’s training</div>
     <div class="card">
       <div class="row-between">
         <h2>What to work on</h2>
         <button class="link-btn" data-act="refresh-suggest">↻ Shuffle</button>
       </div>
-      <p class="muted small" style="margin:2px 0 10px">Tap ✓ the moment you’ve practiced — one tap logs it.</p>
+      <p class="muted small" style="margin:2px 0 10px">Tap ✓ to log instantly, or ▶ to time a session.</p>
       ${suggestHtml}
     </div>
 
     <div class="action-grid">
-      <button class="btn btn-primary full btn-lg" data-act="go-newSession">
+      <button class="btn btn-primary full btn-lg" data-act="start-free">
+        <span class="ico">▶</span> Start a timed session
+      </button>
+      <button class="btn full" data-act="go-newSession">
         <span class="ico">📝</span> Log with detail (3 D’s)
       </button>
       <button class="btn" data-act="go-log">
@@ -475,12 +676,18 @@ function renderDashboard() {
       <button class="btn" data-act="go-skills">
         <span class="ico">🎯</span> Skills
       </button>
+      <button class="btn" data-act="go-plan">
+        <span class="ico">📋</span> Weekly plan
+      </button>
+      <button class="btn" data-act="go-notify">
+        <span class="ico">🔔</span> Reminders
+      </button>
       <button class="btn full" data-act="go-newSkill">
         <span class="ico">➕</span> New skill
       </button>
     </div>
 
-    <p class="center muted small mt">${sessionCount} session${sessionCount === 1 ? '' : 's'} logged · ${state.skills.length} skills</p>
+    <p class="center muted small mt">${sessionCount} session${sessionCount === 1 ? '' : 's'} logged · ${fmtMinutes(weekMin)} this week · ${fmtMinutes(minutesLast7Days())} last 7 days</p>
     <p class="center mt">${syncBadgeHtml()}</p>
   `;
 
@@ -506,6 +713,7 @@ function planRowHtml(s) {
     </div>
     <div class="plan-actions">
       <button class="btn btn-primary btn-sm" data-act="quick-log" data-id="${s.id}">✓ Trained</button>
+      <button class="btn btn-sm" data-act="start-skill" data-id="${s.id}">▶ Time it</button>
       <button class="link-btn" data-act="detail-log" data-id="${s.id}">＋ detail</button>
     </div>
   </div>`;
@@ -545,13 +753,89 @@ function trainingStreakHtml() {
   </div>`;
 }
 
+/* Running timed-session banner on the dashboard. */
+function liveBannerHtml() {
+  if (!state.live) return '';
+  const names = state.live.skillIds.map((id) => { const s = skillById(id); return s ? s.title : ''; }).filter(Boolean);
+  const label = names.length ? names.join(', ') : 'Training';
+  return `<div class="card live-banner lg">
+    <div class="live-left">
+      <div class="live-row"><span class="live-dot"></span> Training now</div>
+      <div class="live-skill">${esc(label)}</div>
+    </div>
+    <div class="live-right">
+      <div class="live-elapsed big" id="dashLiveElapsed">${fmtClock(Date.now() - state.live.startedAt)}</div>
+      <div class="live-actions">
+        <button class="btn btn-primary btn-sm" data-act="finish-detail">Stop &amp; log</button>
+        <button class="btn btn-sm" data-act="finish-quick">Quick finish</button>
+        <button class="link-btn" data-act="cancel-live">Cancel</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* "This week" plan status card. */
+function weekPlanCardHtml() {
+  const plan = getPlan();
+  const mins = minutesThisWeek();
+  const committed = plan && plan.committedAt;
+  if (!committed) {
+    return `<div class="card plan-cta">
+      <div class="row-between"><h2>This week's plan</h2><span class="pill warn">Not set</span></div>
+      <p class="muted small" style="margin:6px 0 12px">Pick this week's focus skills, a time budget, and when you'll train — so training has a purpose, not just a moment.</p>
+      <button class="btn btn-primary btn-block" data-act="go-plan">📋 Set this week's plan</button>
+    </div>`;
+  }
+  const budget = plan.timeBudgetMin || 0;
+  const pct = budget ? Math.min(100, Math.round((mins / budget) * 100)) : 0;
+  const nSkills = plan.skillIds.length;
+  const open = plan.slots.filter((s) => s.status === 'scheduled' && !s.startedSessionId).length;
+  const done = plan.slots.filter((s) => s.status === 'done').length;
+  return `<div class="card">
+    <div class="row-between"><h2>This week's plan</h2><button class="link-btn" data-act="go-plan">Edit</button></div>
+    <div class="week-stats">
+      <div><span class="ws-num">${fmtMinutes(mins)}</span><span class="ws-lab">${budget ? 'of ' + fmtMinutes(budget) : 'trained'}</span></div>
+      <div><span class="ws-num">${done}/${plan.slots.length}</span><span class="ws-lab">slots done</span></div>
+      <div><span class="ws-num">${nSkills}</span><span class="ws-lab">focus skills</span></div>
+    </div>
+    ${budget ? `<div class="progress"><span style="width:${pct}%"></span></div>` : ''}
+    ${open ? `<p class="muted small" style="margin-top:8px">${open} training slot${open === 1 ? '' : 's'} still scheduled this week.</p>` : ''}
+  </div>`;
+}
+
+/* Due + upcoming slots for today. */
+function slotsTodayHtml() {
+  const due = dueSlots();
+  const soon = upcomingSlotsToday();
+  if (!due.length && !soon.length) return '';
+  const row = (sl, isDue) => {
+    const names = sl.skillIds.map((id) => { const s = skillById(id); return s ? s.title : ''; }).filter(Boolean).join(', ') || 'Training';
+    return `<div class="slot-row ${isDue ? 'due' : ''}">
+      <div class="slot-when">${isDue ? '<span class="pill warn">Now</span>' : esc(fmtTime(sl.start))}</div>
+      <div class="slot-body"><div class="slot-skill">${esc(names)}</div><div class="slot-meta">${sl.plannedMin ? fmtMinutes(sl.plannedMin) + ' planned' : 'training slot'}</div></div>
+      <div class="slot-actions">
+        <button class="btn btn-primary btn-sm" data-act="start-slot" data-id="${sl.id}">▶ Start</button>
+      </div>
+    </div>`;
+  };
+  const dueHtml = due.map((s) => row(s, true)).join('');
+  const soonHtml = soon.map((s) => row(s, false)).join('');
+  return `<div class="section-label">Scheduled today</div>
+    <div class="card slots-card">${dueHtml}${soonHtml}</div>`;
+}
+
 /* One-tap log: records a session for a single skill with no D's, instantly. */
-function quickLog(skillId) {
+function quickLog(skillId, slotId) {
   const skill = skillById(skillId);
   if (!skill) return;
+  const now = Date.now();
   const session = {
     id: uid(),
-    timestamp: Date.now(),
+    timestamp: now,
+    startedAt: now,
+    endedAt: now,
+    durationMin: 0,
+    slotId: slotId || null,
     entries: [{
       skillId,
       reinforcers: [],
@@ -562,6 +846,47 @@ function quickLog(skillId) {
   };
   const { celebrations } = commitSession(session);
   toast(`Logged ${skill.title} ✓`);
+  render();
+  if (celebrations.length) playCelebrations(celebrations);
+}
+
+/* ------------------------------------------------- live (timed) session */
+
+// Begin a timed session. Persisted in state so it survives app close/reopen.
+function startLive(skillIds, slotId) {
+  state.live = { startedAt: Date.now(), slotId: slotId || null, skillIds: (skillIds || []).filter(Boolean) };
+  save();
+  go('dashboard');
+}
+
+function cancelLive() {
+  state.live = null;
+  save();
+  render();
+}
+
+// Quick finish: log the elapsed time with no 3-D detail.
+function finishLiveQuick() {
+  if (!state.live) return;
+  const live = state.live;
+  const now = Date.now();
+  const ids = live.skillIds.length ? live.skillIds : [];
+  if (!ids.length) { // nothing chosen — just drop into the detail logger
+    return go('newSession');
+  }
+  const durationMin = Math.max(0, Math.round((now - live.startedAt) / MS_MIN));
+  const session = {
+    id: uid(), timestamp: live.startedAt, startedAt: live.startedAt, endedAt: now,
+    durationMin, slotId: live.slotId,
+    entries: ids.map((skillId) => ({
+      skillId, reinforcers: [], reflection: '',
+      d: { duration: false, distance: false, distraction: false },
+      dNotes: { duration: '', distance: '', distraction: '' },
+    })),
+  };
+  state.live = null;
+  const { celebrations } = commitSession(session);
+  toast(`Logged ${fmtMinutes(durationMin)} ✓`);
   render();
   if (celebrations.length) playCelebrations(celebrations);
 }
@@ -585,9 +910,17 @@ function bindDashboard() {
       else if (act === 'go-newSkill') go('skillForm', { skillId: null });
       else if (act === 'refresh-suggest') { state.suggestSeed += 1; save(); remote.meta(); render(); }
       else if (act === 'go-sync') go('sync');
+      else if (act === 'go-plan') go('plan');
+      else if (act === 'go-notify') go('notify');
       else if (act === 'quick-log') quickLog(el.dataset.id);
       else if (act === 'detail-log') go('newSession', { preselect: el.dataset.id });
       else if (act === 'train-skill') go('newSession', { preselect: el.dataset.id });
+      else if (act === 'start-free') startLive([], null);
+      else if (act === 'start-skill') startLive([el.dataset.id], null);
+      else if (act === 'start-slot') { const h = slotById(el.dataset.id); if (h) startLive(h.slot.skillIds, h.slot.id); }
+      else if (act === 'finish-detail') go('newSession');
+      else if (act === 'finish-quick') finishLiveQuick();
+      else if (act === 'cancel-live') { if (confirm('Cancel this timed session? Nothing will be logged.')) cancelLive(); }
     });
   });
 }
@@ -609,8 +942,13 @@ function newBlock(skillId) {
 }
 
 function renderNewSession() {
+  const live = state.live;
   if (!draft) {
-    draft = { blocks: [newBlock(currentView.preselect || '')] };
+    if (live && live.skillIds.length) {
+      draft = { blocks: live.skillIds.map((id) => newBlock(id)) };
+    } else {
+      draft = { blocks: [newBlock(currentView.preselect || '')] };
+    }
   }
   const trainable = state.skills.slice().sort((a, b) => a.priority - b.priority);
 
@@ -656,12 +994,20 @@ function renderNewSession() {
     </div>
   `).join('');
 
+  const liveBanner = live
+    ? `<div class="card live-banner">
+         <div><div class="live-dot"></div> Timed session · started ${fmtTime(live.startedAt)}</div>
+         <div class="live-elapsed" id="nsElapsed">${fmtMinutes(Math.round((Date.now() - live.startedAt) / MS_MIN))}</div>
+       </div>`
+    : '';
+
   app.innerHTML = `
-    ${topbar('New session', true)}
+    ${topbar(live ? 'Stop & log session' : 'New session', true)}
+    ${liveBanner}
     <p class="muted small" style="margin:-4px 2px 14px">Timestamped ${fmtDate(Date.now())} · ${fmtTime(Date.now())}. Add a block for each skill you worked on.</p>
     ${blocksHtml}
     <button class="btn btn-block" data-act="add-block">➕ Add another skill</button>
-    <button class="btn btn-primary btn-block btn-lg mt" data-act="save-session">Save session</button>
+    <button class="btn btn-primary btn-block btn-lg mt" data-act="save-session">${live ? 'Stop & save session' : 'Save session'}</button>
     <div style="height:8px"></div>
   `;
 
@@ -757,9 +1103,19 @@ function onSaveSession() {
     alert('Please choose at least one skill for this session.');
     return;
   }
+  const live = state.live;
+  const now = Date.now();
+  const startedAt = live ? live.startedAt : now;
+  const durationMin = live ? Math.max(0, Math.round((now - startedAt) / MS_MIN)) : 0;
+  const slotId = live ? live.slotId : (currentView.slotId || null);
+
   const session = {
     id: uid(),
-    timestamp: Date.now(),
+    timestamp: startedAt,
+    startedAt,
+    endedAt: now,
+    durationMin,
+    slotId,
     entries: blocks.map((b) => ({
       skillId: b.skillId,
       reinforcers: b.reinforcers.slice(),
@@ -773,6 +1129,7 @@ function onSaveSession() {
     })),
   };
 
+  state.live = null;
   const { learnedCandidates, celebrations } = commitSession(session);
   draft = null;
 
@@ -844,9 +1201,10 @@ function renderLog() {
       </div>`;
     }).join('');
 
+    const durTxt = sess.durationMin > 0 ? ` · ⏱ ${fmtMinutes(sess.durationMin)}` : '';
     html += `<div class="log-entry">
       <div class="row-between">
-        <div class="le-time">${esc(fmtTime(sess.timestamp))} · ${sess.entries.length} skill${sess.entries.length === 1 ? '' : 's'}</div>
+        <div class="le-time">${esc(fmtTime(sess.timestamp))} · ${sess.entries.length} skill${sess.entries.length === 1 ? '' : 's'}${durTxt}</div>
         <button class="link-btn" style="color:var(--danger)" data-act="del-session" data-id="${sess.id}">Delete</button>
       </div>
       ${entriesHtml}
@@ -1046,6 +1404,311 @@ function saveSkillForm(skillId) {
     remote.skill(s);
     go('skills');
   }
+}
+
+/* --------------------------------------------------------- WEEKLY PLAN */
+
+function renderPlan() {
+  const plan = ensurePlan(currentWeekKey());
+  const committed = !!plan.committedAt;
+  const mins = minutesThisWeek();
+
+  const skillsSorted = state.skills.slice().sort((a, b) => a.priority - b.priority);
+  const chips = skillsSorted.map((s) =>
+    `<span class="chip ${plan.skillIds.includes(s.id) ? 'on' : ''}" data-act="toggle-focus" data-id="${s.id}">${esc(s.title)}</span>`
+  ).join('');
+
+  const slots = plan.slots.slice().sort((a, b) => a.start - b.start);
+  const slotsHtml = slots.length ? slots.map(slotCardHtml).join('')
+    : `<p class="muted small" style="margin:8px 0 0">No training times scheduled yet. Add when you plan to train specific skills — you’ll be reminded at those times.</p>`;
+
+  app.innerHTML = `
+    ${topbar('Weekly plan', true)}
+    <div class="card">
+      <div class="row-between"><h2>Week of ${weekLabel(Date.now())}</h2>
+        ${committed ? `<span class="pill" style="background:var(--s-learned);color:#fff">✓ Set</span>` : `<span class="pill warn">Draft</span>`}</div>
+      <p class="muted small" style="margin:6px 0 0">${fmtMinutes(mins)} trained so far this week${plan.timeBudgetMin ? ` of ${fmtMinutes(plan.timeBudgetMin)} planned` : ''}.</p>
+    </div>
+
+    <div class="card">
+      <h2 class="small">Focus skills</h2>
+      <p class="muted small" style="margin:4px 0 10px">What do you want to prioritize with ${DOG_NAME} this week?</p>
+      <div class="chips">${chips || '<span class="muted small">Add some skills first.</span>'}</div>
+    </div>
+
+    <div class="card">
+      <h2 class="small">Time budget</h2>
+      <p class="muted small" style="margin:4px 0 10px">Roughly how many minutes can you put in this week?</p>
+      <div class="budget-row">
+        <input type="number" id="budgetField" inputmode="numeric" min="0" step="5" value="${plan.timeBudgetMin || ''}" placeholder="e.g. 60" />
+        <span class="muted small">min / week</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row-between"><h2 class="small">Training times</h2><button class="link-btn" data-act="add-slot">➕ Add slot</button></div>
+      ${slotsHtml}
+    </div>
+
+    <button class="btn btn-primary btn-block btn-lg" data-act="commit-plan">${committed ? 'Update plan' : 'Mark plan as set'}</button>
+    <div style="height:10px"></div>
+  `;
+
+  bindPlan(plan);
+}
+
+function slotCardHtml(sl) {
+  const names = sl.skillIds.map((id) => { const s = skillById(id); return s ? s.title : ''; }).filter(Boolean).join(', ') || 'Any skill';
+  const done = sl.status === 'done';
+  const d = new Date(sl.start);
+  return `<div class="slot-card ${done ? 'done' : ''}">
+    <div class="slot-when-lg">${DAY_SHORT[d.getDay()]}<br>${esc(fmtTime(sl.start))}</div>
+    <div class="slot-body">
+      <div class="slot-skill">${esc(names)}</div>
+      <div class="slot-meta">${sl.plannedMin ? fmtMinutes(sl.plannedMin) : '—'}${done ? ' · ✓ done' : ''}</div>
+    </div>
+    <div class="slot-actions">
+      <button class="btn btn-sm" data-act="ics-slot" data-id="${sl.id}" aria-label="Add to calendar">📅</button>
+      <button class="btn btn-sm btn-ghost" data-act="edit-slot" data-id="${sl.id}">Edit</button>
+    </div>
+  </div>`;
+}
+
+function readBudget(plan) {
+  const el = document.getElementById('budgetField');
+  if (el) { const v = parseInt(el.value, 10); plan.timeBudgetMin = isNaN(v) ? 0 : Math.max(0, v); }
+}
+
+function bindPlan(plan) {
+  app.querySelectorAll('[data-act]').forEach((el) => {
+    const act = el.dataset.act;
+    el.addEventListener('click', () => {
+      if (act === 'back') { readBudget(plan); savePlan(plan); go('dashboard'); }
+      else if (act === 'toggle-focus') {
+        const id = el.dataset.id;
+        const i = plan.skillIds.indexOf(id);
+        if (i >= 0) plan.skillIds.splice(i, 1); else plan.skillIds.push(id);
+        readBudget(plan); savePlan(plan); renderPlan();
+      } else if (act === 'add-slot') { readBudget(plan); savePlan(plan); go('slotForm', { slotId: null }); }
+      else if (act === 'edit-slot') { readBudget(plan); savePlan(plan); go('slotForm', { slotId: el.dataset.id }); }
+      else if (act === 'ics-slot') { const h = slotById(el.dataset.id); if (h) downloadIcs([h.slot]); }
+      else if (act === 'commit-plan') {
+        readBudget(plan);
+        plan.committedAt = Date.now();
+        savePlan(plan);
+        toast('Plan set for the week ✓');
+        go('dashboard');
+      }
+    });
+  });
+  const budget = document.getElementById('budgetField');
+  if (budget) budget.addEventListener('change', () => { readBudget(plan); savePlan(plan); });
+}
+
+/* --------------------------------------------------------- SLOT FORM */
+
+function defaultSlotStart() {
+  const d = new Date();
+  d.setHours(d.getHours() + 1, 0, 0, 0);
+  return d.getTime();
+}
+
+function renderSlotForm(view) {
+  const plan = ensurePlan(currentWeekKey());
+  const editing = !!view.slotId;
+  const slot = editing ? plan.slots.find((s) => s.id === view.slotId) : null;
+  if (editing && !slot) { go('plan'); return; }
+
+  const defStart = slot ? slot.start : defaultSlotStart();
+  const chosen = slot ? slot.skillIds.slice() : plan.skillIds.slice();
+  const sel = new Set(chosen);
+  const skillsSorted = state.skills.slice().sort((a, b) => a.priority - b.priority);
+  const chips = skillsSorted.map((s) =>
+    `<span class="chip ${sel.has(s.id) ? 'on' : ''}" data-act="slot-skill" data-id="${s.id}">${esc(s.title)}</span>`
+  ).join('');
+
+  app.innerHTML = `
+    ${topbar(editing ? 'Edit slot' : 'Add training slot', true)}
+    <div class="card">
+      <label class="field"><span class="lab">When</span>
+        <input type="datetime-local" id="slotWhen" value="${toLocalInput(defStart)}" />
+      </label>
+      <label class="field"><span class="lab">Planned length (minutes)</span>
+        <input type="number" id="slotMin" inputmode="numeric" min="0" step="5" value="${slot ? slot.plannedMin : 10}" />
+      </label>
+      <label class="field"><span class="lab">Skills to train</span></label>
+      <div class="chips" id="slotSkills">${chips || '<span class="muted small">Add some skills first.</span>'}</div>
+      <p class="hintline">You’ll get a reminder at this time (once reminders are turned on) until you start the session.</p>
+    </div>
+    <button class="btn btn-primary btn-block btn-lg" data-act="save-slot">${editing ? 'Save slot' : 'Add slot'}</button>
+    ${editing ? `<button class="btn btn-danger btn-block mt" data-act="delete-slot">Delete slot</button>` : ''}
+    <div style="height:10px"></div>
+  `;
+
+  app.querySelectorAll('[data-act=slot-skill]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.id;
+      if (sel.has(id)) { sel.delete(id); el.classList.remove('on'); }
+      else { sel.add(id); el.classList.add('on'); }
+    });
+  });
+
+  app.querySelectorAll('[data-act]').forEach((el) => {
+    const act = el.dataset.act;
+    if (act === 'back') el.addEventListener('click', () => go('plan'));
+    else if (act === 'save-slot') el.addEventListener('click', () => {
+      const start = fromLocalInput(document.getElementById('slotWhen').value);
+      if (!start) { alert('Please pick a date and time.'); return; }
+      let mins = parseInt(document.getElementById('slotMin').value, 10);
+      if (isNaN(mins) || mins < 0) mins = 0;
+      const skillIds = [...sel];
+      if (slot) {
+        slot.start = start; slot.plannedMin = mins; slot.skillIds = skillIds;
+      } else {
+        plan.slots.push({ id: uid(), skillIds, start, plannedMin: mins, status: 'scheduled', startedSessionId: null });
+      }
+      savePlan(plan);
+      go('plan');
+    });
+    else if (act === 'delete-slot') el.addEventListener('click', () => {
+      if (confirm('Delete this training slot?')) {
+        plan.slots = plan.slots.filter((s) => s.id !== slot.id);
+        savePlan(plan);
+        go('plan');
+      }
+    });
+  });
+}
+
+/* --------------------------------------------------------- CALENDAR (.ics) */
+
+function icsEscape(s) { return String(s || '').replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n'); }
+function icsStamp(ms) {
+  const d = new Date(ms); const p = (n) => String(n).padStart(2, '0');
+  // Floating local time (no Z) so it lands at the wall-clock time on the device.
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`;
+}
+
+function downloadIcs(slots) {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Winston Training//EN', 'CALSCALE:GREGORIAN'];
+  slots.forEach((sl) => {
+    const names = sl.skillIds.map((id) => { const s = skillById(id); return s ? s.title : ''; }).filter(Boolean).join(', ') || 'Training';
+    const end = sl.start + (sl.plannedMin || 10) * MS_MIN;
+    lines.push('BEGIN:VEVENT',
+      `UID:${sl.id}@winston-training`,
+      `DTSTAMP:${icsStamp(Date.now())}`,
+      `DTSTART:${icsStamp(sl.start)}`,
+      `DTEND:${icsStamp(end)}`,
+      `SUMMARY:${icsEscape('Train ' + DOG_NAME + ': ' + names)}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEscape('Time to train ' + DOG_NAME)}`, 'TRIGGER:PT0M', 'END:VALARM',
+      'END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  try {
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = slots.length === 1 ? 'winston-training-slot.ics' : 'winston-training-week.ics';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) {
+    alert('Could not create calendar file: ' + e.message);
+  }
+}
+
+/* --------------------------------------------------------- REMINDERS */
+
+function notifPerm() {
+  if (typeof Notification === 'undefined') return { txt: 'Not supported on this browser', cls: 'muted', can: false };
+  const p = Notification.permission;
+  if (p === 'granted') return { txt: 'Allowed ✓', cls: 'sync-on', can: false };
+  if (p === 'denied') return { txt: 'Blocked — turn on in device settings', cls: 'sync-err', can: false };
+  return { txt: 'Not yet enabled', cls: 'muted', can: true };
+}
+
+function renderNotify() {
+  const n = state.notify;
+  const perm = notifPerm();
+  const dayOpts = DAY_NAMES.map((d, i) => `<option value="${i}" ${n.planDay === i ? 'selected' : ''}>${d}</option>`).join('');
+
+  app.innerHTML = `
+    ${topbar('Reminders', true)}
+
+    <div class="card">
+      <div class="row-between"><h2>Notifications</h2>
+        <label class="switch"><input type="checkbox" id="notifEnabled" ${n.enabled ? 'checked' : ''}><span class="slider"></span></label>
+      </div>
+      <p class="muted small" style="margin:6px 0 10px">Get nudged to make your weekly plan and to train at the times you scheduled.</p>
+      <div class="row-between">
+        <span class="small">Permission</span><span class="pill ${perm.cls}">${perm.txt}</span>
+      </div>
+      ${perm.can ? `<button class="btn btn-sm mt" data-act="request-perm">Enable notifications on this device</button>` : ''}
+      <p class="hintline" style="margin-top:10px">⚠︎ Delivery while the app is closed is coming in the next update (it needs the shared “family code” and a small server). For now these settings are saved and due items show here in the app.</p>
+    </div>
+
+    <div class="card">
+      <h2 class="small">Weekly planning reminder</h2>
+      <p class="muted small" style="margin:4px 0 10px">When should we remind you to set ${DOG_NAME}’s plan for the week?</p>
+      <div class="field-row">
+        <label class="field half"><span class="lab">Day</span>
+          <select id="planDay">${dayOpts}</select>
+        </label>
+        <label class="field half"><span class="lab">Time</span>
+          <input type="time" id="planTime" value="${esc(n.planTime)}" />
+        </label>
+      </div>
+      <label class="field"><span class="lab">Re-nag every (hours) until the plan is set</span>
+        <input type="number" id="planRenag" inputmode="numeric" min="1" step="1" value="${n.planRenagHours}" />
+      </label>
+    </div>
+
+    <div class="card">
+      <h2 class="small">Training-time reminder</h2>
+      <p class="muted small" style="margin:4px 0 10px">At each scheduled slot, how often should we nudge until you start the session?</p>
+      <label class="field"><span class="lab">Re-nag every (minutes)</span>
+        <input type="number" id="slotRenag" inputmode="numeric" min="1" step="1" value="${n.slotRenagMin}" />
+      </label>
+    </div>
+    <div style="height:10px"></div>
+  `;
+
+  bindNotify();
+}
+
+function bindNotify() {
+  const n = state.notify;
+  const saveNotify = () => { save(); };
+
+  const enabled = document.getElementById('notifEnabled');
+  if (enabled) enabled.addEventListener('change', () => { n.enabled = enabled.checked; saveNotify(); });
+
+  const bindVal = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('change', () => { fn(el.value); saveNotify(); }); };
+  bindVal('planDay', (v) => { n.planDay = parseInt(v, 10) || 0; });
+  bindVal('planTime', (v) => { if (v) n.planTime = v; });
+  bindVal('planRenag', (v) => { const x = parseInt(v, 10); n.planRenagHours = isNaN(x) ? 2 : Math.max(1, x); });
+  bindVal('slotRenag', (v) => { const x = parseInt(v, 10); n.slotRenagMin = isNaN(x) ? 5 : Math.max(1, x); });
+
+  app.querySelectorAll('[data-act]').forEach((el) => {
+    const act = el.dataset.act;
+    el.addEventListener('click', () => {
+      if (act === 'back') go('dashboard');
+      else if (act === 'request-perm') requestNotifPerm();
+    });
+  });
+}
+
+function requestNotifPerm() {
+  if (typeof Notification === 'undefined') { alert('This browser doesn’t support notifications. On iPhone, add the app to your Home Screen first.'); return; }
+  Notification.requestPermission().then((p) => {
+    state.notify.permission = p;
+    if (p === 'granted') { state.notify.enabled = true; toast('Notifications enabled ✓'); }
+    else if (p === 'denied') { toast('Notifications blocked'); }
+    save();
+    renderNotify();
+  }).catch(() => {});
 }
 
 /* ---- toast ---- */

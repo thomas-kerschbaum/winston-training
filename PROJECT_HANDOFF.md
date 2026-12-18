@@ -1,6 +1,7 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — no active head. Winston Training 2 closed 2026-11-29T13:34:07-05:00 (see SESSION_LOG).
+WRITE AUTHORITY — Winston Training 3: IN-FLIGHT (stub). Written by this automated bosun boot ritual (an agent write head), NOT by the operator.
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 3 | author=agent-boot | opened=2026-12-17T23:46:24-05:00
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.

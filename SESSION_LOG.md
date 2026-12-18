@@ -34,6 +34,14 @@ Entry shape:
 
 <!-- Newest entry goes directly below this line. -->
 
+## Winston Training 3 — IN-FLIGHT — opened 2026-12-17T23:46:24-05:00
+
+**Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
+
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 3 | author=agent-boot | opened=2026-12-17T23:46:24-05:00
+
+**Boot.** Clean reconciliation: `origin` in sync (`main...origin/main` 0/0), no open PRs, no inbox arrivals (only `inbox/README.md`), no foreign IN-FLIGHT stub, no active rulings, no lanes. Winston Training 2 CLOSED (merged to `main`, deployed to Pages). Minted 3; branch `winston-training-3` cut from `main`.
+
 ## Winston Training 2 — reshape to training-only — CLOSED 2026-11-29T13:34:07-05:00
 
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
