@@ -1,7 +1,6 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — Winston Training 3: IN-FLIGHT (stub). Written by this automated bosun boot ritual (an agent write head), NOT by the operator.
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 3 | author=agent-boot | opened=2026-12-17T23:46:24-05:00
+WRITE AUTHORITY — no active head. Winston Training 3 CLOSED 2026-12-19T19:46:36-05:00 (merged to `main`, deployed to Pages `v14` + Cloudflare Worker). See `SESSION_LOG.md`.
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -28,45 +27,44 @@ Winston Training is a **working, shipped-quality PWA** — a mobile-first puppy 
 visible progress bars, journal). Pure HTML/CSS/JS, no build step, offline-first via `localStorage`,
 with **optional** Firebase Realtime Database sync for a shared multi-device log. **As of session 2 the
 app is training-only** — all daily-care (potty + crate/park timers, bathroom/crate analytics) was
-stripped; legacy `potty`/`durations` fields are dropped from `localStorage` on load (no version bump,
-still `version: 1`). **Deployed to GitHub Pages** at `https://thomas-kerschbaum.github.io/winston-training/`
+stripped; legacy `potty`/`durations` fields are dropped from `localStorage` on load (`version: 1`
+through session 2; session 3 migrated the model to **`version: 2`**). **Deployed to GitHub Pages** at `https://thomas-kerschbaum.github.io/winston-training/`
 (repo `thomas-kerschbaum/winston-training`, served from `main` root) — the family runs it as iPhone
 home-screen PWAs. This folder is now the source of truth: `origin` is set and local `main` was
 force-pushed over the repo's old unrelated history (session 2 close). **Deploy = push `main`** (Pages
 auto-rebuilds; the network-first SW picks up new assets on next online load). Service worker cache is at
-`winston-training-v12`, **bumped by hand** on each release (`sw.js`) — bump it before every deploy.
+`winston-training-v14`, **bumped by hand** on each release (`sw.js`) — bump it before every deploy.
 
-**In progress — branch `winston-training-3` (session 3; committed on the branch, NOT merged to `main`, NOT
-pushed, NOT deployed):** the **training-cadence** feature — purposeful weekly training with reminders.
-Spec: [`specs/training-cadence.md`](specs/training-cadence.md). Stage 1 (`643f90a`): weekly plan + focus
-skills + time budget + scheduled slots; **timed start/stop sessions** with durations and week/7-day totals;
-reminders-settings UI; one-way `.ics` export; data model **v1→v2 soft migration** (no data loss); SW cache
-→ `v14`. Stage 2 (`857e7ee`): a **Cloudflare Worker** push backend (`worker/`) + client Web Push
-subscription + SW `push`/`notificationclick` handlers — code-complete, client-verified, **not deployed**.
-`main`/Pages still runs session 2's `v12` until an `mp` close; reminders only deliver after the operator
-deploys the Worker (`worker/README.md`).
+**Training-cadence feature — SHIPPED (session 3; detail → SESSION_LOG).** Purposeful weekly training with
+reminders now reaches the family: **weekly plan** (focus skills + time budget + scheduled slots), **timed
+start/stop sessions** with durations and week/7-day totals, a reminders-settings screen, and one-way `.ics`
+export — plus a **Web Push backend** so reminders fire while the app is closed. Pages serves `v14`; the
+**Cloudflare Worker** (`worker/`, `winston-push.winston-training.workers.dev`, 1-min cron) reads the plan
+from Firebase and sends VAPID Web Push per device. Spec: [`specs/training-cadence.md`](specs/training-cadence.md).
+**Reminders require a family code**; the "no backend" anchor was **amended (OD-4)** for this optional,
+out-of-band Worker. *Operator still to confirm:* a push actually landing on an installed iPhone — the
+backend is deployed and verified healthy (`/run` → `ok:true`), but no device had subscribed yet at close.
+**Second server to redeploy:** the Worker deploys separately via `cd worker && npx wrangler deploy` (not
+`git push`); its secrets live in Cloudflare + gitignored `worker/.vapid.local.json` / `.dev.vars`.
 
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
 - Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
 - Winston Training 2 — reshaped to training-only (stripped daily-care; one-tap quick-log, today's-plan dashboard, day streak, progress bars; age in months+days); **first deploy to GitHub Pages** (set `origin`, force-pushed `main`) → SESSION_LOG.
-- Winston Training 3 — training-cadence rebuild: Stage 1 (weekly planning, timed sessions, reminders UI, `.ics`) + Stage 2 (Cloudflare push Worker, client subscription, SW handlers); on branch, unmerged/undeployed → SESSION_LOG.
+- Winston Training 3 — training-cadence rebuild (weekly planning, timed sessions, reminders) + **Web Push backend** (Cloudflare Worker); merged to `main`, deployed to Pages (`v14`) + Cloudflare; on-device push test left to operator → SESSION_LOG.
 
 ---
 
 ## Next up (prioritized)
 
-1. **Deploy the push Worker (operator step) + test on device.** Follow [`worker/README.md`](worker/README.md):
-   Cloudflare login, Firebase service-account key, three secrets, `wrangler deploy`. Then on an installed
-   iPhone PWA, enable reminders (needs a family code) and confirm a push actually lands. This is the only
-   way to verify Stage 2 end-to-end.
-2. **Ship Stage 1+2 to the family** via `fully close mp` (merges `winston-training-3` → `main`, pushes;
-   Pages redeploys `v14`). Reminders won't fire until the Worker is also deployed, but the planning +
-   timed-session UX works without it.
-3. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
+1. **Confirm reminders land on an installed iPhone.** The Worker is deployed and healthy and Pages serves
+   `v14` — but no device had subscribed at close, so a real while-closed push is still unverified. On an
+   installed Home-Screen PWA: set a family code, enable reminders, drop a near-future slot, confirm the
+   push arrives. If it doesn't, `cd worker && npx wrangler tail` shows the live logs.
+2. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
    If this is ever reused for another dog, factor these into one config spot.
-4. **No automated tests** for the progression engine or the new planning/timing/Worker logic. A few unit
+3. **No automated tests** for the progression engine or the new planning/timing/Worker logic. A few unit
    checks (progression rules; `weekKey`; the Worker's nudge/tz logic) would make future edits safe.
-5. **Stage-2 polish** (deferred, in spec §11): planning-nudge week is Sunday-based vs ISO `weekKey`; day
+4. **Stage-2 polish** (deferred, in spec §11): planning-nudge week is Sunday-based vs ISO `weekKey`; day
    math ignores DST; `uploadLocalToRoom` (backup import) overwrites room `subscriptions`.
 
 > These are forward opens, not decisions made. Promote one to a spec in `specs/` before building it.
