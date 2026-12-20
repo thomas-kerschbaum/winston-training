@@ -34,11 +34,9 @@ Entry shape:
 
 <!-- Newest entry goes directly below this line. -->
 
-## Winston Training 4 — weekly-planning fixes — IN-FLIGHT — opened 2026-12-19T19:52:20-05:00
+## Winston Training 4 — weekly-planning fixes — CLOSED 2026-12-19T20:08:17-05:00
 
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
-
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 4 | author=agent-boot | opened=2026-12-19T19:52:20-05:00
 
 **Boot.** Clean reconciliation: `main` = `origin/main` (`ec49684`), no open PRs, inbox empty (only `README.md`), no foreign IN-FLIGHT stub, no lanes. Resolved a boot-flagged collision first: Winston Training 3 showed an un-retired IN-FLIGHT marker, but its work was already merged+pushed — a dirty close. Operator reopened WT3 and closed it properly (Plan A); re-scan confirmed `no active head`. Minted 4; branch `winston-training-4` cut from `main`.
 
@@ -52,6 +50,8 @@ BOSUN-INFLIGHT-STUB v1 | session=Winston Training 4 | author=agent-boot | opened
 - **Worker consistency.** `worker/src/index.js`: replaced `isoWeekKey` with `sundayKey` (its `planDayMoment` was already Sunday-based), so client + server agree. **Must `wrangler deploy` at ship.** SW cache `v14`→`v15`.
 - **Flagged for future (not built):** reminders → Settings, and the reminder-toggle freeze bug. Recorded in handoff Next-up #3 and spec §11.
 - **Verified** in local preview (python http.server, mobile viewport): Sun–Sat labels (this week Dec 13–19), navigate to next week → plan + slot + commit → persists under key `2026-12-20` (v2); "Other weeks" shows it as ✓ Set · 1 slot; prev-week disabled on the current week; migration mapping confirmed; **no console errors**. `node --check` clean on `app.js`/`sw.js`/`worker/src/index.js`.
+
+**Close.** Operator-signalled ship (`mp`) at 2026-12-19T20:08:17-05:00 after trying it in the preview. Checkpoint commit `2527f86` on `winston-training-4`, then a close commit retiring the marker, `--no-ff` merge of `winston-training-4` → `main`, and **pushed `origin/main`** (Pages redeploys `v15`). Marker retired. **One operator step still owed:** `cd worker && npx wrangler deploy` — the merge updated the Worker *source* to the Sunday-date `weekKey`, but the deployed Worker still runs the old ISO key; they must agree before any device push goes live (handoff Next-up #1). No device push is live yet, so nothing is broken in the interim. Weekly planning now runs Sunday–Saturday with full week selection / plan-ahead and an editable upcoming-plans list.
 
 ## Winston Training 3 — training-cadence rebuild + deploy — CLOSED 2026-12-19T19:46:36-05:00
 
