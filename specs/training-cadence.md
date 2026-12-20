@@ -46,7 +46,7 @@ Current state is `{ version, skills[], sessions[], suggestSeed }`. Add two top-l
 `sessions`. **Bump `version` 1 → 2** with a soft migration (absent keys default; no data loss).
 
 ```
-state.plans: { [weekKey]: Plan }        // weekKey = ISO year-week, e.g. "2026-W51"
+state.plans: { [weekKey]: Plan }        // weekKey = Sunday-date of the week, "YYYY-MM-DD" (session 4; was ISO "YYYY-Www")
 Plan = {
   weekKey, createdAt, committedAt|null,  // committedAt set when the operator marks the plan "set"
   skillIds: [id, …],                     // this week's prioritized focus skills
@@ -205,3 +205,11 @@ works, no console errors; `node --check` clean on `worker/src/index.js`, `app.js
 iOS PWA — see [`../worker/README.md`](../worker/README.md). Known simplifications: planning-nudge week
 uses a Sunday-based planDay against ISO `weekKey`; day arithmetic ignores DST shifts (±1h twice a year);
 `uploadLocalToRoom` (backup import) would overwrite the room's `subscriptions` (re-enable re-subscribes).
+
+**Session 4 — weekly-planning cleanup (on `winston-training-4`, unmerged).** Weeks now run **Sunday–Saturday**
+and `weekKey` is the Sunday-date `YYYY-MM-DD` (client + Worker both updated — **resolves** the Sunday-vs-ISO
+mismatch above; Worker needs `wrangler deploy` at ship). Existing plans soft-migrate on load (ISO key →
+Sunday-week of that ISO week's Thursday). The Weekly-plan screen gained a week switcher (plan any week ahead)
+and an "Other weeks" jump-list; any current/upcoming plan is editable anytime. Verified in local preview.
+Operator-flagged for a **future** build (not done here): move the Reminders screen under Settings, and
+investigate an app freeze (blank screen, fixed only by delete+reinstall) seen while toggling reminders.

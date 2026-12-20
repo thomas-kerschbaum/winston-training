@@ -384,3 +384,30 @@ input[type=number]:focus, input[type=datetime-local]:focus { outline: 2px solid 
   transition: opacity .2s ease, transform .2s ease; z-index: 120; max-width: 90vw; text-align: center;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---------- Weekly-plan week switcher ---------- */
+.week-switch { display: flex; align-items: center; gap: 8px; }
+.wk-nav {
+  flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  font-size: 1.4rem; line-height: 1; cursor: pointer; font-family: inherit;
+}
+.wk-nav:disabled { opacity: .3; cursor: default; }
+.wk-center { flex: 1; text-align: center; }
+.wk-rel { font-weight: 700; font-size: 1.02rem; }
+.wk-set { color: var(--s-learned); font-weight: 650; }
+.wk-range { color: var(--ink-soft); font-size: .82rem; margin-top: 1px; }
+
+/* ---------- Other-weeks jump list ---------- */
+.week-list { display: flex; flex-direction: column; }
+.week-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 11px 2px; border: none; border-bottom: 1px solid var(--line);
+  background: none; cursor: pointer; font-family: inherit; text-align: left; color: var(--ink);
+}
+.week-row:last-child { border-bottom: none; }
+.wr-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.wr-label { font-weight: 650; font-size: .92rem; }
+.wr-rel { color: var(--ink-soft); font-size: .76rem; margin-top: 1px; }
+.wr-meta { color: var(--ink-soft); font-size: .78rem; white-space: nowrap; }
+.wr-arrow { color: var(--ink-soft); font-size: 1.2rem; flex-shrink: 0; }
