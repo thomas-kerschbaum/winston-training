@@ -1,7 +1,6 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — Winston Training 4: IN-FLIGHT (stub) — RE-CLAIMED after close for a new arc (Worker notification-test endpoint). Written by this agent write head, NOT by the operator.
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 4 | author=agent-boot | opened=2026-12-19T20:19:12-05:00
+WRITE AUTHORITY — no active head. Winston Training 4 CLOSED 2026-12-19T20:23:03-05:00 (arc 2: Worker `/test` notification-tester merged to `main`; Worker redeploy owed to pick it up — Next up #1). See `SESSION_LOG.md`.
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -55,27 +54,29 @@ plans soft-migrate on load). The Weekly-plan screen has a **week switcher** (pla
 Sunday-date key (resolves the old §11 Sunday-vs-ISO mismatch) — **but the deployed Worker is not yet
 updated: redeploy it (Next up #1)** so client and server agree before any device push goes live.
 
-**In progress — branch `winston-training-4-test` (session 4, arc 2; committed, NOT merged/deployed):** a
-Worker **`/test` endpoint** + `worker/test-push.mjs` runner to **fire a sample of each push notification
-type on demand** (`node worker/test-push.mjs plan|slot|all <room>`), bypassing the due/throttle gate — for
-testing notifications without rigging a plan. Needs merge + `wrangler deploy` + `TRIGGER_KEY` set as a
-Worker secret + a subscribed device. Detail → SESSION_LOG.
+**Notification tester — SHIPPED to `main` (session 4 arc 2; detail → SESSION_LOG).** A Worker **`/test`
+endpoint** + `worker/test-push.mjs` runner fire a `[test]`-marked sample of each push type on demand
+(`node worker/test-push.mjs plan|slot|all <room>`), bypassing the due/throttle gate — to test notifications
+without rigging a plan. **Not usable until the Worker is redeployed** (Next up #1): the endpoint only exists
+in the new code, needs `TRIGGER_KEY` set as a Worker secret, and a subscribed device.
 
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
 - Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
 - Winston Training 2 — reshaped to training-only (stripped daily-care; one-tap quick-log, today's-plan dashboard, day streak, progress bars; age in months+days); **first deploy to GitHub Pages** (set `origin`, force-pushed `main`) → SESSION_LOG.
 - Winston Training 3 — training-cadence rebuild (weekly planning, timed sessions, reminders) + **Web Push backend** (Cloudflare Worker); merged to `main`, deployed to Pages (`v14`) + Cloudflare; on-device push test left to operator → SESSION_LOG.
-- Winston Training 4 — **Sunday–Saturday weeks + week selection**: week switcher (plan any week ahead), "Other weeks" jump-list (edit any current/upcoming plan anytime), `weekKey` → Sunday-date with migration, Worker aligned; merged to `main`, Pages redeploys `v15`; **Worker redeploy owed** → SESSION_LOG.
+- Winston Training 4 — **Sunday–Saturday weeks + week selection** (week switcher, "Other weeks" jump-list, `weekKey` → Sunday-date + migration, Worker aligned; Pages `v15`); **arc 2:** Worker `/test` notification-tester + `test-push.mjs` runner to fire each push type on demand; both merged to `main`, **Worker redeploy owed** → SESSION_LOG.
 
 ---
 
 ## Next up (prioritized)
 
-1. **Confirm reminders land on an installed iPhone.** Pages serves `v15` and the Worker was redeployed on
-   the Sunday-date `weekKey` (operator-run after the session-4 close; client + server now agree) — but no
-   device had subscribed, so a real while-closed push is still unverified. On an installed Home-Screen PWA:
-   set a family code, enable reminders, drop a near-future slot, confirm the push arrives. If it doesn't,
-   `cd worker && npx wrangler tail` shows the live logs.
+1. **Redeploy the Worker (picks up `/test`), then confirm reminders on an installed iPhone.** Arc 2 added
+   the `/test` endpoint, so redeploy once more: `cd worker && npx wrangler deploy` (and `npx wrangler secret
+   put TRIGGER_KEY` if it isn't set — `/run` and `/test` 403 without it). Then the one manual step: on an
+   installed Home-Screen PWA, set a family code + enable reminders to subscribe the device. Fire each
+   notification type with `node worker/test-push.mjs all <family-code>` (or drop a near-future slot for a
+   real due push). `npx wrangler tail` shows live logs. Pages already serves `v15` with the Sunday-date
+   `weekKey`; no device had subscribed yet, so end-to-end push is still unverified.
 2. **Move reminders/notifications into Settings (future build — operator-flagged, session 4).** Today the
    🔔 Reminders screen is a dashboard tile; it belongs under the ⚙️ settings surface, not on the home
    screen. **Also investigate a freeze seen while toggling reminders:** the app went to a blank

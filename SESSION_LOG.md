@@ -34,11 +34,9 @@ Entry shape:
 
 <!-- Newest entry goes directly below this line. -->
 
-## Winston Training 4 — weekly-planning fixes + notification-test tooling — IN-FLIGHT (re-claimed) — opened 2026-12-19T19:52:20-05:00
+## Winston Training 4 — weekly-planning fixes + notification-test tooling — CLOSED 2026-12-19T20:23:03-05:00
 
-**Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
-
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 4 | author=agent-boot | opened=2026-12-19T20:19:12-05:00
+**Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head. *(One chat, one session 4, two arcs + a post-close touch-up — see the three timestamps within.)*
 
 **Boot.** Clean reconciliation: `main` = `origin/main` (`ec49684`), no open PRs, inbox empty (only `README.md`), no foreign IN-FLIGHT stub, no lanes. Resolved a boot-flagged collision first: Winston Training 3 showed an un-retired IN-FLIGHT marker, but its work was already merged+pushed — a dirty close. Operator reopened WT3 and closed it properly (Plan A); re-scan confirmed `no active head`. Minted 4; branch `winston-training-4` cut from `main`.
 
@@ -62,6 +60,8 @@ BOSUN-INFLIGHT-STUB v1 | session=Winston Training 4 | author=agent-boot | opened
 - **`worker/test-push.mjs`** — Node 18 runner (global fetch, no curl): `node worker/test-push.mjs <plan|slot|all> <room>`, resolves `TRIGGER_KEY` from env or `worker/.dev.vars`, `WORKER_URL` overridable. Guard paths verified (usage, bad type). `worker/README.md` + `wrangler.toml` document `/test` and the runner.
 - **The two types today** stay: planning nudge (`winston-plan`) and slot nudge (`winston-slot-*`); `type=all` fires one of each. If a third type is ever added, extend `testPayloads()`.
 - **Verified:** `node --check` clean on worker + script; script reaches the live endpoint and the *deployed* (pre-change) Worker returns the generic ok for `/test` (route not deployed yet) — confirms wiring; no push sent. End-to-end delivery is the operator's post-deploy step (needs merge + `wrangler deploy` + `TRIGGER_KEY` set + a subscribed device).
+
+**Close (arc 2).** Operator-signalled ship (`mp`) at 2026-12-19T20:23:03-05:00. Close commit retiring the marker, `--no-ff` merge of `winston-training-4-test` → `main`, pushed `origin/main`. Marker retired; session 4 closed (one log entry, two arcs). **Owed operator step:** `cd worker && npx wrangler deploy` to pick up `/test` (+ `wrangler secret put TRIGGER_KEY` if unset), then enable reminders on an installed PWA to subscribe a device and fire `node worker/test-push.mjs all <code>` — handoff Next-up #1.
 
 ## Winston Training 3 — training-cadence rebuild + deploy — CLOSED 2026-12-19T19:46:36-05:00
 
