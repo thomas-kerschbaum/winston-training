@@ -1,6 +1,6 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — no active head. Winston Training 4 CLOSED 2026-12-19T20:08:17-05:00 (Sunday–Saturday weeks + week selection; merged to `main`, Pages redeploys `v15`). Worker redeploy still owed (see Next up #1). See `SESSION_LOG.md`.
+WRITE AUTHORITY — no active head. Winston Training 4 CLOSED 2026-12-19T20:08:17-05:00 (Sunday–Saturday weeks + week selection; merged to `main`, Pages serves `v15`; Worker redeployed by operator post-close — on-device push still unverified, Next up #1). See `SESSION_LOG.md`.
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -64,24 +64,22 @@ updated: redeploy it (Next up #1)** so client and server agree before any device
 
 ## Next up (prioritized)
 
-1. **Redeploy the push Worker (operator step).** Session 4 merged to `main` (Pages serves `v15`) but the
-   **deployed Worker still runs the old ISO week key** — run `cd worker && npx wrangler deploy` so client and
-   server agree on the Sunday-date `weekKey`. No device push is live yet, so nothing breaks until then.
-2. **Confirm reminders land on an installed iPhone.** The Worker is deployed and healthy and Pages serves
-   `v14` — but no device had subscribed at close, so a real while-closed push is still unverified. On an
-   installed Home-Screen PWA: set a family code, enable reminders, drop a near-future slot, confirm the
-   push arrives. If it doesn't, `cd worker && npx wrangler tail` shows the live logs.
-3. **Move reminders/notifications into Settings (future build — operator-flagged, session 4).** Today the
+1. **Confirm reminders land on an installed iPhone.** Pages serves `v15` and the Worker was redeployed on
+   the Sunday-date `weekKey` (operator-run after the session-4 close; client + server now agree) — but no
+   device had subscribed, so a real while-closed push is still unverified. On an installed Home-Screen PWA:
+   set a family code, enable reminders, drop a near-future slot, confirm the push arrives. If it doesn't,
+   `cd worker && npx wrangler tail` shows the live logs.
+2. **Move reminders/notifications into Settings (future build — operator-flagged, session 4).** Today the
    🔔 Reminders screen is a dashboard tile; it belongs under the ⚙️ settings surface, not on the home
    screen. **Also investigate a freeze seen while toggling reminders:** the app went to a blank
    background-only screen and only a delete + reinstall of the Home-Screen PWA recovered it — likely a
    push-subscribe / permission path throwing during `renderNotify`/subscribe (unverified). Reproduce with
    `wrangler tail` + Safari remote inspector before changing the notify flow.
-4. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
+3. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
    If this is ever reused for another dog, factor these into one config spot.
-5. **No automated tests** for the progression engine or the new planning/timing/Worker logic. A few unit
+4. **No automated tests** for the progression engine or the new planning/timing/Worker logic. A few unit
    checks (progression rules; `weekKey`; the Worker's nudge/tz logic) would make future edits safe.
-6. **Stage-2 polish** (deferred, in spec §11): day math ignores DST; `uploadLocalToRoom` (backup import)
+5. **Stage-2 polish** (deferred, in spec §11): day math ignores DST; `uploadLocalToRoom` (backup import)
    overwrites room `subscriptions`. *(The Sunday-vs-ISO weekKey mismatch is resolved in session 4.)*
 
 > These are forward opens, not decisions made. Promote one to a spec in `specs/` before building it.
