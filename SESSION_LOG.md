@@ -34,11 +34,9 @@ Entry shape:
 
 <!-- Newest entry goes directly below this line. -->
 
-## Winston Training 3 — IN-FLIGHT — opened 2026-12-17T23:46:24-05:00
+## Winston Training 3 — training-cadence rebuild + deploy — CLOSED 2026-12-19T19:46:36-05:00
 
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
-
-BOSUN-INFLIGHT-STUB v1 | session=Winston Training 3 | author=agent-boot | opened=2026-12-17T23:46:24-05:00
 
 **Boot.** Clean reconciliation: `origin` in sync (`main...origin/main` 0/0), no open PRs, no inbox arrivals (only `inbox/README.md`), no foreign IN-FLIGHT stub, no active rulings, no lanes. Winston Training 2 CLOSED (merged to `main`, deployed to Pages). Minted 3; branch `winston-training-3` cut from `main`.
 
@@ -60,6 +58,8 @@ BOSUN-INFLIGHT-STUB v1 | session=Winston Training 3 | author=agent-boot | opened
 - **Anchor amended (OD-4):** "no backend" now allows the *optional, out-of-band* push Worker — the app still degrades cleanly without it. Recorded in the handoff anchors + Open Decisions; whether it becomes a `PROJECT_RULINGS.md` ruling is left open.
 
 **Not yet done (operator steps):** deploy the Worker (Cloudflare login, Firebase service-account key, 3 secrets, `wrangler deploy` — guide in `worker/README.md`) and confirm a push lands on an installed iPhone PWA; then `fully close mp` to ship Stages 1–2 to `main`/Pages (`v14`). Known Stage-2 simplifications (spec §11): Sunday-based planDay vs ISO weekKey; DST-naive day math; `uploadLocalToRoom` (backup import) overwrites room `subscriptions`.
+
+**Close.** Operator-signalled `fully close mp` at 2026-12-19T19:46:36-05:00. **Shipped + deployed this session** (the deploy happened mid-session, before the close signal): merged `winston-training-3` → `main` (`--no-ff`, `0fddfc9`) and pushed; verified the live Pages site now serves `winston-training-v14` with the push/notificationclick handlers (fetched `sw.js`/`app.js` from github.io). **Cloudflare Worker deployed** to `winston-push.winston-training.workers.dev` (1-min cron) with all three secrets set (`FIREBASE_SA`, `VAPID_PRIVATE_JWK`, `TRIGGER_KEY`); a `/run` trigger returned `{"ok":true,"sent":0,"checked":0}` — **Firebase service-account auth confirmed healthy** (0 because no device had subscribed yet). Operator hit a one-time Cloudflare email-verification gate (resolved). Documented the **two-person / same-family-code** behavior (shared plan + slots, independent per-device delivery/settings/timezone, and first-to-act — commit the plan or start the slot — stops the nag for everyone; no "primary trainer" mode). The `mp` is a **real push** (remote exists), reported complete. Marker retired. **Left to the operator** (not a code gap): the on-device reminder test — install the PWA to the Home Screen, set a family code, enable reminders, drop a near-future slot, and confirm a push lands. Branch `winston-training-3` is fully merged to `main`; the close-out doc commit is the final merge.
 
 ## Winston Training 2 — reshape to training-only — CLOSED 2026-11-29T13:34:07-05:00
 
