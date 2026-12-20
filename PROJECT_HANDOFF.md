@@ -1,6 +1,7 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — no active head. Winston Training 3 CLOSED 2026-12-19T19:46:36-05:00 (merged to `main`, deployed to Pages `v14` + Cloudflare Worker). See `SESSION_LOG.md`.
+WRITE AUTHORITY — Winston Training 4: IN-FLIGHT (stub). Written by this automated bosun boot ritual (an agent write head), NOT by the operator.
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 4 | author=agent-boot | opened=2026-12-19T19:52:20-05:00
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -47,6 +48,17 @@ backend is deployed and verified healthy (`/run` → `ok:true`), but no device h
 **Second server to redeploy:** the Worker deploys separately via `cd worker && npx wrangler deploy` (not
 `git push`); its secrets live in Cloudflare + gitignored `worker/.vapid.local.json` / `.dev.vars`.
 
+**In progress — branch `winston-training-4` (session 4; committed on the branch, NOT merged/pushed/deployed):**
+weekly-planning cleanup. Weeks now run **Sunday–Saturday** (was Mon–Sun); `weekKey` changed from ISO
+`YYYY-Www` to the **Sunday-date key `YYYY-MM-DD`**, with a soft re-key migration of any existing plans on
+load. The Weekly-plan screen gained a **week switcher** (‹ ›) so you can plan the current week or any week
+ahead, plus an **"Other weeks"** jump-list (+ "Plan next week") to reach/edit any current-or-upcoming plan
+anytime. The **Worker** (`worker/src/index.js`) was updated to the same Sunday-date key — this also
+resolves the old spec §11 "Sunday-based planDay vs ISO weekKey" mismatch — **so it must be redeployed at
+`mp` time** for client/server to agree (no device push is live yet, so nothing breaks until then). SW cache
+→ `v15`. Verified in local preview (Sun–Sat labels, plan-ahead, persistence, migration mapping, clean
+console).
+
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
 - Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.
 - Winston Training 2 — reshaped to training-only (stripped daily-care; one-tap quick-log, today's-plan dashboard, day streak, progress bars; age in months+days); **first deploy to GitHub Pages** (set `origin`, force-pushed `main`) → SESSION_LOG.
@@ -56,16 +68,26 @@ backend is deployed and verified healthy (`/run` → `ok:true`), but no device h
 
 ## Next up (prioritized)
 
-1. **Confirm reminders land on an installed iPhone.** The Worker is deployed and healthy and Pages serves
+1. **Ship session 4 + redeploy the Worker.** `fully close mp` merges `winston-training-4` → `main` (Pages
+   redeploys `v15`). **Then also `cd worker && npx wrangler deploy`** — session 4 changed the week key to the
+   Sunday-date scheme on both client and Worker, so the deployed Worker must be updated to match (until then
+   no push is live anyway).
+2. **Confirm reminders land on an installed iPhone.** The Worker is deployed and healthy and Pages serves
    `v14` — but no device had subscribed at close, so a real while-closed push is still unverified. On an
    installed Home-Screen PWA: set a family code, enable reminders, drop a near-future slot, confirm the
    push arrives. If it doesn't, `cd worker && npx wrangler tail` shows the live logs.
-2. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
+3. **Move reminders/notifications into Settings (future build — operator-flagged, session 4).** Today the
+   🔔 Reminders screen is a dashboard tile; it belongs under the ⚙️ settings surface, not on the home
+   screen. **Also investigate a freeze seen while toggling reminders:** the app went to a blank
+   background-only screen and only a delete + reinstall of the Home-Screen PWA recovered it — likely a
+   push-subscribe / permission path throwing during `renderNotify`/subscribe (unverified). Reproduce with
+   `wrangler tail` + Safari remote inspector before changing the notify flow.
+4. **`DOG_NAME` / `BIRTHDATE` are hardcoded** in `app.js` (and names in `manifest.json` / `index.html`).
    If this is ever reused for another dog, factor these into one config spot.
-3. **No automated tests** for the progression engine or the new planning/timing/Worker logic. A few unit
+5. **No automated tests** for the progression engine or the new planning/timing/Worker logic. A few unit
    checks (progression rules; `weekKey`; the Worker's nudge/tz logic) would make future edits safe.
-4. **Stage-2 polish** (deferred, in spec §11): planning-nudge week is Sunday-based vs ISO `weekKey`; day
-   math ignores DST; `uploadLocalToRoom` (backup import) overwrites room `subscriptions`.
+6. **Stage-2 polish** (deferred, in spec §11): day math ignores DST; `uploadLocalToRoom` (backup import)
+   overwrites room `subscriptions`. *(The Sunday-vs-ISO weekKey mismatch is resolved in session 4.)*
 
 > These are forward opens, not decisions made. Promote one to a spec in `specs/` before building it.
 

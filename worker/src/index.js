@@ -91,7 +91,7 @@ function buildTitleMap(skills) {
 function computeNudges(plans, notify, state, titleOf, now) {
   const tz = notify.tz || 'UTC';
   const L = localParts(tz, now);
-  const wk = isoWeekKey(L.year, L.month, L.day);
+  const wk = sundayKey(L);
   const plan = plans && plans[wk];
   const out = [];
 
@@ -166,16 +166,13 @@ function planDayMoment(L, planDay, planTime) {
   return sundayMidMs + (planDay || 0) * 86400000 + ((ph || 0) * 60 + (pm || 0)) * 60000;
 }
 
-// ISO-8601 year-week for a local calendar date — matches the client's weekKey().
-function isoWeekKey(y, m, d) {
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  const dow = (dt.getUTCDay() + 6) % 7;
-  dt.setUTCDate(dt.getUTCDate() - dow + 3);
-  const firstThu = new Date(Date.UTC(dt.getUTCFullYear(), 0, 4));
-  const fdow = (firstThu.getUTCDay() + 6) % 7;
-  firstThu.setUTCDate(firstThu.getUTCDate() - fdow + 3);
-  const week = 1 + Math.round((dt - firstThu) / (7 * 86400000));
-  return `${dt.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+// Local date of this week's Sunday, "YYYY-MM-DD" — matches the client's weekKey()
+// (weeks run Sunday–Saturday). Pure calendar math off the local Y/M/D + weekday.
+function sundayKey(L) {
+  const d = new Date(Date.UTC(L.year, L.month - 1, L.day));
+  d.setUTCDate(d.getUTCDate() - L.dow);        // dow: Sun=0 … Sat=6
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
 }
 
 /* ---------------------------------------------------- Firebase (REST+auth) */

@@ -116,6 +116,7 @@ function load() {
     delete parsed.durations;
     // v2 soft migration: weekly plans, notification settings, session timing.
     if (!parsed.plans || typeof parsed.plans !== 'object') parsed.plans = {};
+    migratePlanKeys(parsed);
     parsed.notify = Object.assign(defaultNotify(), parsed.notify || {});
     if (!('live' in parsed)) parsed.live = null;
     parsed.sessions.forEach((s) => {
@@ -411,30 +412,65 @@ function hashSeed(str) {
 const MS_MIN = 60000;
 const MS_DAY = 86400000;
 
-// ISO-8601 year-week, e.g. "2026-W51". The Thursday of the week decides the year.
-function weekKey(ts) {
+// Weeks run Sunday–Saturday. weekKey = the local date of that week's Sunday,
+// "YYYY-MM-DD" (sorts chronologically as a plain string).
+function sundayOf(ts) {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
-  const dow = (d.getDay() + 6) % 7;            // Mon=0 … Sun=6
-  d.setDate(d.getDate() - dow + 3);            // Thursday of this week
-  const firstThu = new Date(d.getFullYear(), 0, 4);
-  const firstDow = (firstThu.getDay() + 6) % 7;
-  firstThu.setDate(firstThu.getDate() - firstDow + 3);
-  const week = 1 + Math.round((d - firstThu) / (7 * MS_DAY));
-  return `${d.getFullYear()}-W${String(week).padStart(2, '0')}`;
+  d.setDate(d.getDate() - d.getDay());         // getDay(): Sun=0 … Sat=6
+  return d;
+}
+function weekKey(ts) {
+  const d = sundayOf(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 function currentWeekKey() { return weekKey(Date.now()); }
+// A weekKey back to the ms epoch of that week's Sunday 00:00 local.
+function weekKeyToTs(wk) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(wk || '');
+  if (!m) return Date.now();
+  return new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+}
+// Shift a weekKey by n whole weeks (DST-safe: calendar-day arithmetic).
+function addWeeks(wk, n) {
+  const d = new Date(weekKeyToTs(wk));
+  d.setDate(d.getDate() + 7 * n);
+  return weekKey(d.getTime());
+}
 
-// Monday 00:00 and the following Monday 00:00 for the week containing ts.
+// Sunday 00:00 and the following Sunday 00:00 for the week containing ts.
 function weekBounds(ts) {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  const dow = (d.getDay() + 6) % 7;
-  const start = new Date(d);
-  start.setDate(d.getDate() - dow);
+  const start = sundayOf(ts);
   const end = new Date(start);
   end.setDate(start.getDate() + 7);
   return { start: start.getTime(), end: end.getTime() };
+}
+
+// One-time: re-key plans stored under the old ISO "YYYY-Www" scheme to the new
+// Sunday-date key. ISO weeks are Mon–Sun; map each to the Sunday-week that
+// contains that ISO week's Thursday (its natural calendar week).
+function migratePlanKeys(parsed) {
+  const plans = parsed.plans;
+  for (const key of Object.keys(plans)) {
+    const iso = /^(\d{4})-W(\d{2})$/.exec(key);
+    if (!iso) continue;                          // already a Sunday-date key
+    const plan = plans[key];
+    delete plans[key];
+    if (!plan || typeof plan !== 'object') continue;
+    const newKey = weekKey(isoWeekThursday(+iso[1], +iso[2]));
+    plan.weekKey = newKey;
+    if (!plans[newKey] || (plan.committedAt && !plans[newKey].committedAt)) plans[newKey] = plan;
+  }
+}
+// Local ms epoch for the Thursday of a given ISO year-week.
+function isoWeekThursday(year, week) {
+  const jan4 = new Date(year, 0, 4);
+  const jan4Dow = (jan4.getDay() + 6) % 7;       // Mon=0 … Sun=6
+  const thu = new Date(jan4);
+  thu.setDate(jan4.getDate() - jan4Dow + (week - 1) * 7 + 3); // Thursday of target week
+  thu.setHours(0, 0, 0, 0);
+  return thu.getTime();
 }
 
 function getPlan(wk) { return state.plans[wk || currentWeekKey()] || null; }
@@ -1484,10 +1520,58 @@ function saveSkillForm(skillId) {
 
 /* --------------------------------------------------------- WEEKLY PLAN */
 
+// Relative label for a week vs. the current one ("This week", "Next week", …).
+function weekRelLabel(wk) {
+  const n = Math.round((weekKeyToTs(wk) - weekKeyToTs(currentWeekKey())) / (7 * MS_DAY));
+  if (n === 0) return 'This week';
+  if (n === 1) return 'Next week';
+  if (n === -1) return 'Last week';
+  return n > 0 ? `In ${n} weeks` : `${-n} weeks ago`;
+}
+
+// Current week + every week from now forward that has a plan, chronological.
+function upcomingPlanKeys() {
+  const cur = currentWeekKey();
+  const keys = new Set(Object.keys(state.plans).filter((k) => k >= cur));
+  keys.add(cur);
+  return [...keys].sort();
+}
+
+function planHasContent(p) {
+  return !!(p && (p.committedAt || p.timeBudgetMin || (p.skillIds && p.skillIds.length) || (p.slots && p.slots.length)));
+}
+
+// Jump-list of other current/upcoming weeks (excludes the one being viewed).
+function otherWeeksHtml(viewedKey) {
+  const rows = upcomingPlanKeys().filter((k) => k !== viewedKey).map((k) => {
+    const p = state.plans[k];
+    const set = p && p.committedAt;
+    const nSlots = p ? (p.slots || []).length : 0;
+    const meta = p ? `${set ? '✓ Set' : 'Draft'} · ${nSlots} slot${nSlots === 1 ? '' : 's'}` : 'No plan yet';
+    return `<button class="week-row" data-act="goto-week" data-wk="${k}">
+      <div class="wr-main"><span class="wr-label">${esc(weekLabel(weekKeyToTs(k)))}</span><span class="wr-rel">${weekRelLabel(k)}</span></div>
+      <span class="wr-meta">${meta}</span>
+      <span class="wr-arrow">›</span>
+    </button>`;
+  }).join('');
+  const nextKey = addWeeks(currentWeekKey(), 1);
+  return `<div class="card">
+    <h2 class="small">Other weeks</h2>
+    <p class="muted small" style="margin:4px 0 10px">Plan ahead or jump to another week — edit any of them anytime.</p>
+    <div class="week-list">${rows}</div>
+    <button class="btn btn-block mt" data-act="goto-week" data-wk="${nextKey}">➕ Plan next week</button>
+  </div>`;
+}
+
 function renderPlan() {
-  const plan = ensurePlan(currentWeekKey());
+  const wk = currentView.weekKey || currentWeekKey();
+  const anchorTs = weekKeyToTs(wk);
+  const offset = Math.round((anchorTs - weekKeyToTs(currentWeekKey())) / (7 * MS_DAY));
+  const plan = getPlan(wk)
+    || { weekKey: wk, createdAt: Date.now(), committedAt: null, skillIds: [], timeBudgetMin: 0, slots: [] };
   const committed = !!plan.committedAt;
-  const mins = minutesThisWeek();
+  const { start, end } = weekBounds(anchorTs);
+  const mins = minutesBetween(start, end);
 
   const skillsSorted = state.skills.slice().sort((a, b) => a.priority - b.priority);
   const chips = skillsSorted.map((s) =>
@@ -1498,12 +1582,22 @@ function renderPlan() {
   const slotsHtml = slots.length ? slots.map(slotCardHtml).join('')
     : `<p class="muted small" style="margin:8px 0 0">No training times scheduled yet. Add when you plan to train specific skills — you’ll be reminded at those times.</p>`;
 
+  const statusLine = offset > 0
+    ? `Planning ahead for ${weekLabel(anchorTs)}.`
+    : `${fmtMinutes(mins)} trained so far this week${plan.timeBudgetMin ? ` of ${fmtMinutes(plan.timeBudgetMin)} planned` : ''}.`;
+
   app.innerHTML = `
     ${topbar('Weekly plan', true)}
-    <div class="card">
-      <div class="row-between"><h2>Week of ${weekLabel(Date.now())}</h2>
-        ${committed ? `<span class="pill" style="background:var(--s-learned);color:#fff">✓ Set</span>` : `<span class="pill warn">Draft</span>`}</div>
-      <p class="muted small" style="margin:6px 0 0">${fmtMinutes(mins)} trained so far this week${plan.timeBudgetMin ? ` of ${fmtMinutes(plan.timeBudgetMin)} planned` : ''}.</p>
+    <div class="card week-switch-card">
+      <div class="week-switch">
+        <button class="wk-nav" data-act="week-prev" ${offset <= 0 ? 'disabled' : ''} aria-label="Previous week">‹</button>
+        <div class="wk-center">
+          <div class="wk-rel">${weekRelLabel(wk)}${committed ? ' · <span class="wk-set">✓ Set</span>' : ''}</div>
+          <div class="wk-range">${weekLabel(anchorTs)}</div>
+        </div>
+        <button class="wk-nav" data-act="week-next" aria-label="Next week">›</button>
+      </div>
+      <p class="muted small" style="margin:10px 0 0;text-align:center">${statusLine}</p>
     </div>
 
     <div class="card">
@@ -1527,6 +1621,8 @@ function renderPlan() {
     </div>
 
     <button class="btn btn-primary btn-block btn-lg" data-act="commit-plan">${committed ? 'Update plan' : 'Mark plan as set'}</button>
+
+    ${otherWeeksHtml(wk)}
     <div style="height:10px"></div>
   `;
 
@@ -1556,46 +1652,61 @@ function readBudget(plan) {
 }
 
 function bindPlan(plan) {
+  // Persist the draft only if it holds real content (or already existed), so
+  // merely browsing weeks never leaves a trail of empty plans.
+  const commitDraft = () => {
+    readBudget(plan);
+    if (planHasContent(plan) || getPlan(plan.weekKey)) savePlan(plan);
+  };
   app.querySelectorAll('[data-act]').forEach((el) => {
     const act = el.dataset.act;
     el.addEventListener('click', () => {
-      if (act === 'back') { readBudget(plan); savePlan(plan); go('dashboard'); }
+      if (act === 'back') { commitDraft(); go('dashboard'); }
+      else if (act === 'week-prev') { commitDraft(); go('plan', { weekKey: addWeeks(plan.weekKey, -1) }); }
+      else if (act === 'week-next') { commitDraft(); go('plan', { weekKey: addWeeks(plan.weekKey, 1) }); }
+      else if (act === 'goto-week') { commitDraft(); go('plan', { weekKey: el.dataset.wk }); }
       else if (act === 'toggle-focus') {
         const id = el.dataset.id;
         const i = plan.skillIds.indexOf(id);
         if (i >= 0) plan.skillIds.splice(i, 1); else plan.skillIds.push(id);
         readBudget(plan); savePlan(plan); renderPlan();
-      } else if (act === 'add-slot') { readBudget(plan); savePlan(plan); go('slotForm', { slotId: null }); }
-      else if (act === 'edit-slot') { readBudget(plan); savePlan(plan); go('slotForm', { slotId: el.dataset.id }); }
+      } else if (act === 'add-slot') { commitDraft(); go('slotForm', { slotId: null, weekKey: plan.weekKey }); }
+      else if (act === 'edit-slot') { commitDraft(); go('slotForm', { slotId: el.dataset.id, weekKey: plan.weekKey }); }
       else if (act === 'ics-slot') { const h = slotById(el.dataset.id); if (h) downloadIcs([h.slot]); }
       else if (act === 'commit-plan') {
         readBudget(plan);
         plan.committedAt = Date.now();
         savePlan(plan);
-        toast('Plan set for the week ✓');
+        toast(`Plan set for ${weekLabel(weekKeyToTs(plan.weekKey))} ✓`);
         go('dashboard');
       }
     });
   });
   const budget = document.getElementById('budgetField');
-  if (budget) budget.addEventListener('change', () => { readBudget(plan); savePlan(plan); });
+  if (budget) budget.addEventListener('change', () => { readBudget(plan); if (planHasContent(plan) || getPlan(plan.weekKey)) savePlan(plan); });
 }
 
 /* --------------------------------------------------------- SLOT FORM */
 
-function defaultSlotStart() {
-  const d = new Date();
-  d.setHours(d.getHours() + 1, 0, 0, 0);
-  return d.getTime();
+// A sensible default slot time that lands inside the week being planned:
+// this week → an hour from now; a future week → that week's Sunday at 6pm.
+function defaultSlotStart(wk) {
+  const now = Date.now();
+  const { start, end } = weekBounds(weekKeyToTs(wk || currentWeekKey()));
+  if (now >= start && now < end) {
+    const d = new Date(); d.setHours(d.getHours() + 1, 0, 0, 0); return d.getTime();
+  }
+  const d = new Date(start); d.setHours(18, 0, 0, 0); return d.getTime();
 }
 
 function renderSlotForm(view) {
-  const plan = ensurePlan(currentWeekKey());
+  const wk = view.weekKey || currentWeekKey();
+  const plan = ensurePlan(wk);
   const editing = !!view.slotId;
   const slot = editing ? plan.slots.find((s) => s.id === view.slotId) : null;
-  if (editing && !slot) { go('plan'); return; }
+  if (editing && !slot) { go('plan', { weekKey: wk }); return; }
 
-  const defStart = slot ? slot.start : defaultSlotStart();
+  const defStart = slot ? slot.start : defaultSlotStart(wk);
   const chosen = slot ? slot.skillIds.slice() : plan.skillIds.slice();
   const sel = new Set(chosen);
   const skillsSorted = state.skills.slice().sort((a, b) => a.priority - b.priority);
@@ -1631,10 +1742,11 @@ function renderSlotForm(view) {
 
   app.querySelectorAll('[data-act]').forEach((el) => {
     const act = el.dataset.act;
-    if (act === 'back') el.addEventListener('click', () => go('plan'));
+    if (act === 'back') el.addEventListener('click', () => go('plan', { weekKey: wk }));
     else if (act === 'save-slot') el.addEventListener('click', () => {
       const start = fromLocalInput(document.getElementById('slotWhen').value);
       if (!start) { alert('Please pick a date and time.'); return; }
+      if (weekKey(start) !== wk && !confirm(`That time is in ${weekLabel(start)}, not ${weekLabel(weekKeyToTs(wk))}. Add it there anyway?`)) return;
       let mins = parseInt(document.getElementById('slotMin').value, 10);
       if (isNaN(mins) || mins < 0) mins = 0;
       const skillIds = [...sel];
@@ -1644,13 +1756,13 @@ function renderSlotForm(view) {
         plan.slots.push({ id: uid(), skillIds, start, plannedMin: mins, status: 'scheduled', startedSessionId: null });
       }
       savePlan(plan);
-      go('plan');
+      go('plan', { weekKey: wk });
     });
     else if (act === 'delete-slot') el.addEventListener('click', () => {
       if (confirm('Delete this training slot?')) {
         plan.slots = plan.slots.filter((s) => s.id !== slot.id);
         savePlan(plan);
-        go('plan');
+        go('plan', { weekKey: wk });
       }
     });
   });

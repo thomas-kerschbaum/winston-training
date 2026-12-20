@@ -34,6 +34,25 @@ Entry shape:
 
 <!-- Newest entry goes directly below this line. -->
 
+## Winston Training 4 — weekly-planning fixes — IN-FLIGHT — opened 2026-12-19T19:52:20-05:00
+
+**Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
+
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 4 | author=agent-boot | opened=2026-12-19T19:52:20-05:00
+
+**Boot.** Clean reconciliation: `main` = `origin/main` (`ec49684`), no open PRs, inbox empty (only `README.md`), no foreign IN-FLIGHT stub, no lanes. Resolved a boot-flagged collision first: Winston Training 3 showed an un-retired IN-FLIGHT marker, but its work was already merged+pushed — a dirty close. Operator reopened WT3 and closed it properly (Plan A); re-scan confirmed `no active head`. Minted 4; branch `winston-training-4` cut from `main`.
+
+**Mandate (operator).** Clean up weekly planning: (1) weeks run **Sunday–Saturday**, not Monday–Sunday; (2) **select the week a plan is for** — plan the current week or any future week, with a place in-app to see/edit upcoming plans at any time. Flag for a future build (not this session): move notifications off the home screen into Settings, and investigate a freeze (blank background-only screen, fixed only by delete+reinstall) seen while toggling reminders.
+
+**Work (checkpoint — on `winston-training-4`, committed, NOT merged/pushed/deployed).**
+- **Sunday–Saturday weeks.** Rewrote `weekKey`/`weekBounds` (`app.js`): weeks start Sunday, and `weekKey` is now the week's **Sunday date `YYYY-MM-DD`** (was ISO `YYYY-Www`) — a cleaner anchor that makes week arithmetic trivial and ends the Sunday-vs-ISO split. Added `sundayOf`/`weekKeyToTs`/`addWeeks`. Day-boundary logic (streak, due/upcoming slots) was already midnight-based, unaffected.
+- **Re-key migration.** `migratePlanKeys()` in `load()` converts any existing ISO-keyed plan to the Sunday-week containing that ISO week's Thursday (collision-free; verified W48–W52 map to distinct Sundays). Lazy-persisted on next save, matching the existing v1→v2 backfill pattern.
+- **Week selection + plan-ahead.** `renderPlan`/`bindPlan`/`renderSlotForm` are now week-aware via `currentView.weekKey` (default = current week). A **week switcher** (‹ ›, "This week / Next week / In N weeks", prev disabled at the current week) lets you plan the current or any future week; "trained so far" vs "Planning ahead" adapts. New slots default to a time **inside** the viewed week, with a guard-confirm if the picked time lands in another week. Transient drafts persist only once they hold real content (`planHasContent`) so browsing weeks leaves no empty plans.
+- **Upcoming-plans access.** An **"Other weeks"** card lists the current week + every upcoming week that has a plan (status + slot count, tap to jump) plus a **"➕ Plan next week"** button — the in-app place to reach and edit any current/upcoming plan anytime. New CSS for the switcher + list (`styles.css`).
+- **Worker consistency.** `worker/src/index.js`: replaced `isoWeekKey` with `sundayKey` (its `planDayMoment` was already Sunday-based), so client + server agree. **Must `wrangler deploy` at ship.** SW cache `v14`→`v15`.
+- **Flagged for future (not built):** reminders → Settings, and the reminder-toggle freeze bug. Recorded in handoff Next-up #3 and spec §11.
+- **Verified** in local preview (python http.server, mobile viewport): Sun–Sat labels (this week Dec 13–19), navigate to next week → plan + slot + commit → persists under key `2026-12-20` (v2); "Other weeks" shows it as ✓ Set · 1 slot; prev-week disabled on the current week; migration mapping confirmed; **no console errors**. `node --check` clean on `app.js`/`sw.js`/`worker/src/index.js`.
+
 ## Winston Training 3 — training-cadence rebuild + deploy — CLOSED 2026-12-19T19:46:36-05:00
 
 **Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
