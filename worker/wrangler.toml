@@ -3,7 +3,7 @@
 # Secrets (set once, not stored here):
 #   npx wrangler secret put FIREBASE_SA         # the service-account JSON (whole file)
 #   npx wrangler secret put VAPID_PRIVATE_JWK   # from worker/.vapid.local.json -> privateJwk
-#   npx wrangler secret put TRIGGER_KEY         # optional: enables GET /run?key=... for testing
+#   npx wrangler secret put TRIGGER_KEY         # optional: enables GET /run and /test (manual testing)
 
 name = "winston-push"
 main = "src/index.js"

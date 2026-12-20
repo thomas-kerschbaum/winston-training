@@ -1,6 +1,7 @@
 # Project Handoff — Winston Training
 
-WRITE AUTHORITY — no active head. Winston Training 4 CLOSED 2026-12-19T20:08:17-05:00 (Sunday–Saturday weeks + week selection; merged to `main`, Pages serves `v15`; Worker redeployed by operator post-close — on-device push still unverified, Next up #1). See `SESSION_LOG.md`.
+WRITE AUTHORITY — Winston Training 4: IN-FLIGHT (stub) — RE-CLAIMED after close for a new arc (Worker notification-test endpoint). Written by this agent write head, NOT by the operator.
+BOSUN-INFLIGHT-STUB v1 | session=Winston Training 4 | author=agent-boot | opened=2026-12-19T20:19:12-05:00
 
 Living document tracking **forward state** between sessions. Update at the end of every working
 session. Keep entries terse; point to the design doc by `§` rather than restating it.
@@ -53,6 +54,12 @@ plans soft-migrate on load). The Weekly-plan screen has a **week switcher** (pla
 **"Other weeks"** jump-list to reach/edit any current-or-upcoming plan anytime. The Worker uses the same
 Sunday-date key (resolves the old §11 Sunday-vs-ISO mismatch) — **but the deployed Worker is not yet
 updated: redeploy it (Next up #1)** so client and server agree before any device push goes live.
+
+**In progress — branch `winston-training-4-test` (session 4, arc 2; committed, NOT merged/deployed):** a
+Worker **`/test` endpoint** + `worker/test-push.mjs` runner to **fire a sample of each push notification
+type on demand** (`node worker/test-push.mjs plan|slot|all <room>`), bypassing the due/throttle gate — for
+testing notifications without rigging a plan. Needs merge + `wrangler deploy` + `TRIGGER_KEY` set as a
+Worker secret + a subscribed device. Detail → SESSION_LOG.
 
 **Recent sessions** (cross-reference only; detail in `SESSION_LOG.md`):
 - Winston Training 1 — adopted the project; seeded this handoff with current state, next-steps and anchors → SESSION_LOG.

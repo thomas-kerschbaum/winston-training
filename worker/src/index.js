@@ -19,19 +19,72 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(run(env).catch((e) => console.error('run failed:', e && e.stack || e)));
   },
-  // Optional manual trigger for testing: GET /run?key=<TRIGGER_KEY>
+  // Manual triggers for testing (both need ?key=<TRIGGER_KEY>):
+  //   GET /run                       — run the real schedule now, send anything due
+  //   GET /test?room=<code>&type=…   — fire a SAMPLE of each notification type now
+  //         type = plan | slot | all (default all); bypasses the due/throttle gate.
   async fetch(req, env) {
     const url = new URL(req.url);
+    const authed = env.TRIGGER_KEY && url.searchParams.get('key') === env.TRIGGER_KEY;
+
     if (url.pathname === '/run') {
-      if (!env.TRIGGER_KEY || url.searchParams.get('key') !== env.TRIGGER_KEY) {
-        return new Response('forbidden', { status: 403 });
-      }
+      if (!authed) return new Response('forbidden', { status: 403 });
       try { return Response.json(await run(env)); }
       catch (e) { return new Response('error: ' + (e && e.message || e), { status: 500 }); }
     }
+
+    if (url.pathname === '/test') {
+      if (!authed) return new Response('forbidden', { status: 403 });
+      const room = url.searchParams.get('room');
+      const type = (url.searchParams.get('type') || 'all').toLowerCase();
+      if (!room) return new Response('missing ?room=<family code>', { status: 400 });
+      if (!['plan', 'slot', 'all'].includes(type)) return new Response('type must be plan|slot|all', { status: 400 });
+      try { return Response.json(await runTest(env, room, type)); }
+      catch (e) { return new Response('error: ' + (e && e.message || e), { status: 500 }); }
+    }
+
     return new Response('Winston Training push worker — ok', { status: 200 });
   },
 };
+
+/* --------------------------------------------------------------- test fire */
+
+// Sample payloads mirroring the real nudges computeNudges() builds.
+function testPayloads(type) {
+  const plan = { title: '🐾 Plan Winston’s week', body: '[test] Set this week’s training plan.', url: '/?plan=1', tag: 'winston-plan' };
+  const slot = { title: '⏰ Time to train Sit', body: '[test] Start your 10-min session: Sit.', url: '/?slot=test', tag: 'winston-slot-test' };
+  if (type === 'plan') return [plan];
+  if (type === 'slot') return [slot];
+  return [plan, slot]; // all
+}
+
+// Fire a sample of each requested type to every subscription in a room, now,
+// ignoring the plan state / re-nag throttle. For on-demand notification testing.
+async function runTest(env, room, type) {
+  const base = env.FIREBASE_DB_URL.replace(/\/$/, '');
+  const token = await getAccessToken(env);
+  const subs = await rtdbGet(base, `/rooms/${room}/subscriptions`, token);
+  const payloads = testPayloads(type);
+  let devices = 0, sent = 0, cleaned = 0;
+  const errors = [];
+  for (const [deviceId, rec] of Object.entries(subs || {})) {
+    if (!rec || !rec.subscription) continue;
+    devices++;
+    for (const payload of payloads) {
+      try { await sendPush(rec.subscription, payload, env); sent++; }
+      catch (e) {
+        if (e.statusCode === 404 || e.statusCode === 410) {
+          await rtdbDelete(base, `/rooms/${room}/subscriptions/${deviceId}`, token);
+          await rtdbDelete(base, `/rooms/${room}/push/${deviceId}`, token);
+          cleaned++;
+          break; // device gone; skip its remaining payloads
+        }
+        errors.push(`${deviceId}: ${e.statusCode || ''} ${e.message || e}`);
+      }
+    }
+  }
+  return { ok: true, room, type, devices, sent, cleaned, errors, at: new Date().toISOString() };
+}
 
 /* ----------------------------------------------------------------- driver */
 
