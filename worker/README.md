@@ -78,11 +78,29 @@ npx wrangler deploy
 4. Close the app and wait — a reminder push should arrive, and keep re-nagging every few minutes until you
    start the session.
 
-**Force an immediate run** (don't wait for the minute tick), using your Worker URL + trigger key:
+**Force an immediate run** (don't wait for the minute tick) — sends whatever is genuinely *due*:
 
 ```bash
 curl "https://winston-push.<your-subdomain>.workers.dev/run?key=<TRIGGER_KEY>"
 ```
+
+**Fire a sample of each notification type on demand** — no rigged plan/slot needed. The `/test` endpoint
+sends a `[test]`-marked sample of the chosen type to every subscription in a room, bypassing the
+due/throttle gate. Types: `plan` (planning nudge), `slot` (training-slot nudge), `all` (one of each).
+
+```bash
+# via the bundled runner (reads TRIGGER_KEY from .dev.vars; no curl):
+node worker/test-push.mjs all <family-code>
+node worker/test-push.mjs plan <family-code>
+node worker/test-push.mjs slot <family-code>
+
+# or directly:
+curl "https://winston-push.<your-subdomain>.workers.dev/test?key=<TRIGGER_KEY>&room=<family-code>&type=all"
+```
+
+Both `/run` and `/test` require `TRIGGER_KEY` to be set as a Worker secret
+(`npx wrangler secret put TRIGGER_KEY`) — without it they return `403`. A device must be subscribed
+(reminders enabled on an installed PWA), and on iOS the push only shows on a Home-Screen-installed app.
 
 **Watch the logs live** while testing:
 

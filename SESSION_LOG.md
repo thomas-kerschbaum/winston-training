@@ -34,9 +34,9 @@ Entry shape:
 
 <!-- Newest entry goes directly below this line. -->
 
-## Winston Training 4 — weekly-planning fixes — CLOSED 2026-12-19T20:08:17-05:00
+## Winston Training 4 — weekly-planning fixes + notification-test tooling — CLOSED 2026-12-19T20:23:03-05:00
 
-**Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head.
+**Write head:** Opus 4.8 · (effort undeclared) · Claude Code Desktop · solo head. *(One chat, one session 4, two arcs + a post-close touch-up — see the three timestamps within.)*
 
 **Boot.** Clean reconciliation: `main` = `origin/main` (`ec49684`), no open PRs, inbox empty (only `README.md`), no foreign IN-FLIGHT stub, no lanes. Resolved a boot-flagged collision first: Winston Training 3 showed an un-retired IN-FLIGHT marker, but its work was already merged+pushed — a dirty close. Operator reopened WT3 and closed it properly (Plan A); re-scan confirmed `no active head`. Minted 4; branch `winston-training-4` cut from `main`.
 
@@ -52,6 +52,16 @@ Entry shape:
 - **Verified** in local preview (python http.server, mobile viewport): Sun–Sat labels (this week Dec 13–19), navigate to next week → plan + slot + commit → persists under key `2026-12-20` (v2); "Other weeks" shows it as ✓ Set · 1 slot; prev-week disabled on the current week; migration mapping confirmed; **no console errors**. `node --check` clean on `app.js`/`sw.js`/`worker/src/index.js`.
 
 **Close.** Operator-signalled ship (`mp`) at 2026-12-19T20:08:17-05:00 after trying it in the preview. Checkpoint commit `2527f86` on `winston-training-4`, then a close commit retiring the marker, `--no-ff` merge of `winston-training-4` → `main`, and **pushed `origin/main`** (Pages redeploys `v15`). Marker retired. Weekly planning now runs Sunday–Saturday with full week selection / plan-ahead and an editable upcoming-plans list. **Post-close:** the operator ran `wrangler deploy` for the Worker (reported fine), so client + deployed server now agree on the Sunday-date `weekKey`; on-device push remains unverified (handoff Next-up #1). This forward-state touch-up was committed directly to `main` after the close — no new session number, pen stays retired.
+
+**Re-claim — arc 2: notification-test tooling (2026-12-19T20:19:12-05:00).** Operator wants to fire **every** push notification type on demand to test them. Re-claimed the pen as the same session 4 (fresh `opened=`, new stub; one log entry per chat) on branch `winston-training-4-test` from `main`.
+
+**Work (committed on `winston-training-4-test`, NOT merged/deployed; pen held).**
+- **`GET /test?key=&room=&type=plan|slot|all`** on the Worker (`worker/src/index.js`): `runTest()` reads `rooms/<room>/subscriptions` and sends a **`[test]`-marked** sample of each requested type (planning nudge, slot nudge) to every subscribed device immediately, **bypassing the plan-state/re-nag throttle** `computeNudges` normally applies. Reuses the existing `sendPush`/`getAccessToken`/`rtdbGet`/`rtdbDelete`; same `TRIGGER_KEY` auth as `/run` (403 without it); 404/410 subs are pruned as in the real run. Returns `{room,type,devices,sent,cleaned,errors,at}`.
+- **`worker/test-push.mjs`** — Node 18 runner (global fetch, no curl): `node worker/test-push.mjs <plan|slot|all> <room>`, resolves `TRIGGER_KEY` from env or `worker/.dev.vars`, `WORKER_URL` overridable. Guard paths verified (usage, bad type). `worker/README.md` + `wrangler.toml` document `/test` and the runner.
+- **The two types today** stay: planning nudge (`winston-plan`) and slot nudge (`winston-slot-*`); `type=all` fires one of each. If a third type is ever added, extend `testPayloads()`.
+- **Verified:** `node --check` clean on worker + script; script reaches the live endpoint and the *deployed* (pre-change) Worker returns the generic ok for `/test` (route not deployed yet) — confirms wiring; no push sent. End-to-end delivery is the operator's post-deploy step (needs merge + `wrangler deploy` + `TRIGGER_KEY` set + a subscribed device).
+
+**Close (arc 2).** Operator-signalled ship (`mp`) at 2026-12-19T20:23:03-05:00. Close commit retiring the marker, `--no-ff` merge of `winston-training-4-test` → `main`, pushed `origin/main`. Marker retired; session 4 closed (one log entry, two arcs). **Owed operator step:** `cd worker && npx wrangler deploy` to pick up `/test` (+ `wrangler secret put TRIGGER_KEY` if unset), then enable reminders on an installed PWA to subscribe a device and fire `node worker/test-push.mjs all <code>` — handoff Next-up #1.
 
 ## Winston Training 3 — training-cadence rebuild + deploy — CLOSED 2026-12-19T19:46:36-05:00
 
